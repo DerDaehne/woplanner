@@ -90,7 +90,7 @@
 
           meta = with pkgs.lib; {
             description = "WOPlanner - Progressive Web App for strength training";
-            homepage = "https://github.com/yourusername/woplanner";
+            homepage = "https://github.com/DerDaehne/woplanner";
             license = licenses.mit;
             maintainers = [ "David Dähne" ];
           };
