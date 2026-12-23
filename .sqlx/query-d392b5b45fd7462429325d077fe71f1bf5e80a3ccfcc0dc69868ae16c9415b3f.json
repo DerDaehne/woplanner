@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE workout_exercises\n         SET target_sets = ?, target_weight = ?, rep_min = ?, rep_max = ?, notes = ?\n         WHERE id = ? AND workout_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "d392b5b45fd7462429325d077fe71f1bf5e80a3ccfcc0dc69868ae16c9415b3f"
+}

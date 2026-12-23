@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::models::{AddExerciseToWorkoutForm, CreateWorkoutForm, UpdateWorkoutScheduleForm};
+use crate::models::{AddExerciseToWorkoutForm, CreateWorkoutForm, MoveExerciseForm, PlanTargetForm, UpdateWorkoutScheduleForm};
 use crate::models::{Exercise, User, Workout, WorkoutExercise, WorkoutExerciseDetail};
 use crate::workout_yaml::{PlanExercise, WorkoutPlan, filename_for, from_yaml, to_yaml};
 use askama::Template;
@@ -46,6 +46,61 @@ async fn get_current_user(session: &Session, database_pool: &SqlitePool) -> Resu
     } else {
         Ok(None)
     }
+}
+
+/// Die Übungen eines Plans in ihrer Reihenfolge.
+pub async fn plan_exercises(
+    database_pool: &SqlitePool,
+    workout_id: &str,
+) -> Result<Vec<WorkoutExerciseDetail>, AppError> {
+    Ok(sqlx::query_as!(
+        WorkoutExerciseDetail,
+        r#"SELECT
+            we.id,
+            we.position as "position: i32",
+            we.target_sets as "target_sets: i32",
+            we.target_weight as "target_weight: f32",
+            we.rep_min as "rep_min: i32",
+            we.rep_max as "rep_max: i32",
+            e.measure,
+            we.notes,
+            e.id as exercise_id,
+            e.name as exercise_name,
+            e.instructions as exercise_instructions,
+            e.video_url as exercise_video_url
+        FROM workout_exercises we
+        INNER JOIN exercises e ON we.exercise_id = e.id
+        WHERE we.workout_id = ?
+        ORDER BY we.position ASC"#,
+        workout_id
+    )
+    .fetch_all(database_pool)
+    .await?)
+}
+
+/// Nur weiter, wenn der Plan dem angemeldeten Nutzer gehört. Fremde Pläne
+/// verhalten sich wie nicht vorhandene.
+async fn require_own_workout(
+    database_pool: &SqlitePool,
+    session: &Session,
+    workout_id: &str,
+) -> Result<(), AppError> {
+    let user = get_current_user(session, database_pool).await?.ok_or(AppError::Unauthorized)?;
+    sqlx::query_scalar!(
+        "SELECT id FROM workouts WHERE id = ? AND user_id = ?",
+        workout_id,
+        user.id
+    )
+    .fetch_optional(database_pool)
+    .await?
+    .map(|_| ())
+    .ok_or_else(|| AppError::NotFound(format!("Workout '{workout_id}' not found")))
+}
+
+fn redirect_to_workout(workout_id: &str) -> Result<axum::response::Response, AppError> {
+    let mut headers = HeaderMap::new();
+    headers.insert("HX-Redirect", HeaderValue::from_str(&format!("/workouts/{workout_id}"))?);
+    Ok((headers, Html("Saved")).into_response())
 }
 
 pub async fn list_workouts(
@@ -126,23 +181,9 @@ pub async fn show_workout(
         None => return Err(AppError::NotFound(format!("Workout '{}' not found", workout_id))),
     };
 
-    let exercises = sqlx::query_as!(
-        WorkoutExerciseDetail,
-        r#"
-        SELECT
-            we.position as "position: i32",
-            we.target_sets as "target_sets: i32",
-            we.target_weight as "target_weight: f32",
-            we.notes,
-            e.id as exercise_id,
-            e.name as exercise_name,
-            e.instructions as exercise_instructions,
-            e.video_url as exercise_video_url
-        FROM workout_exercises we INNER JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.position ASC"#,
-        workout_id
-    ).fetch_all(&database_pool).await?;
+    let exercises = plan_exercises(&database_pool, &workout_id).await?;
 
-    let available_exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at FROM exercises ORDER BY name")
+    let available_exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name")
         .fetch_all(&database_pool)
         .await?;
 
@@ -194,21 +235,7 @@ pub async fn export_workout(
         _ => return Err(AppError::NotFound(format!("Workout '{}' not found", workout_id))),
     };
 
-    let exercises = sqlx::query_as!(
-        WorkoutExerciseDetail,
-        r#"
-        SELECT
-            we.position as "position: i32",
-            we.target_sets as "target_sets: i32",
-            we.target_weight as "target_weight: f32",
-            we.notes,
-            e.id as exercise_id,
-            e.name as exercise_name,
-            e.instructions as exercise_instructions,
-            e.video_url as exercise_video_url
-        FROM workout_exercises we INNER JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.position ASC"#,
-        workout_id
-    ).fetch_all(&database_pool).await?;
+    let exercises = plan_exercises(&database_pool, &workout_id).await?;
 
     let plan = WorkoutPlan {
         name: workout.name.clone(),
@@ -222,6 +249,8 @@ pub async fn export_workout(
                 instructions: Some(e.exercise_instructions),
                 video_url: e.exercise_video_url,
                 sets: e.target_sets as i64,
+                reps: e.rep_min.zip(e.rep_max).map(|(min, max)| (min as i64, max as i64)),
+                measure: e.measure,
                 weight: e.target_weight.map(|w| w as f64),
                 notes: e.notes,
             })
@@ -397,18 +426,20 @@ pub async fn write_plan(
                             planned.name
                         ))
                     })?;
-                let new_exercise = Exercise::new(
+                let mut new_exercise = Exercise::new(
                     planned.name.clone(),
                     instructions.to_string(),
                     planned.video_url.clone(),
                 );
+                new_exercise.measure = planned.measure.clone();
                 sqlx::query!(
-                    "INSERT INTO exercises (id, name, instructions, video_url, created_at) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO exercises (id, name, instructions, video_url, created_at, measure) VALUES (?, ?, ?, ?, ?, ?)",
                     new_exercise.id,
                     new_exercise.name,
                     new_exercise.instructions,
                     new_exercise.video_url,
-                    new_exercise.created_at
+                    new_exercise.created_at,
+                    new_exercise.measure
                 )
                 .execute(&mut *conn)
                 .await?;
@@ -424,16 +455,22 @@ pub async fn write_plan(
             planned.weight.map(|w| w as f32),
         );
         link.notes = planned.notes.clone();
+        (link.rep_min, link.rep_max) = planned
+            .reps
+            .map(|(min, max)| (min as i32, max as i32))
+            .unzip();
 
         sqlx::query!(
-            "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, target_weight, notes, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, target_weight, rep_min, rep_max, notes, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             link.id,
             link.workout_id,
             link.exercise_id,
             link.position,
             link.target_sets,
             link.target_weight,
+            link.rep_min,
+            link.rep_max,
             link.notes,
             link.created_at
         )
@@ -453,9 +490,7 @@ pub async fn add_exercise_to_workout(
     if form.exercise_id.is_empty() {
         return Err(AppError::BadRequest("Exercise ID cannot be empty".to_string()));
     }
-    if form.target_sets < 1 || form.target_sets > 50 {
-        return Err(AppError::BadRequest("Target sets must be between 1 and 50".to_string()));
-    }
+    let target = form.target.checked().map_err(AppError::BadRequest)?;
 
     // Verify workout exists first
     sqlx::query_as!(
@@ -477,24 +512,23 @@ pub async fn add_exercise_to_workout(
         workout_id.clone(),
         form.exercise_id,
         max_position + 1,
-        form.target_sets,
-        form.target_weight,
+        target.target_sets,
+        target.target_weight,
     );
 
-    let mut exercise_with_notes = new_exercise.clone();
-    exercise_with_notes.notes = form.notes;
-
     sqlx::query!(
-        "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, target_weight, notes, created_at) 
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 
-        exercise_with_notes.id,
-        exercise_with_notes.workout_id,
-        exercise_with_notes.exercise_id,
-        exercise_with_notes.position,
-        exercise_with_notes.target_sets,
-        exercise_with_notes.target_weight,
-        exercise_with_notes.notes,
-        exercise_with_notes.created_at
+        "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, target_weight, rep_min, rep_max, notes, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        new_exercise.id,
+        new_exercise.workout_id,
+        new_exercise.exercise_id,
+        new_exercise.position,
+        new_exercise.target_sets,
+        new_exercise.target_weight,
+        target.rep_min,
+        target.rep_max,
+        target.notes,
+        new_exercise.created_at
     ).execute(&database_pool).await?;
 
     let mut headers = HeaderMap::new();
@@ -503,6 +537,107 @@ pub async fn add_exercise_to_workout(
         HeaderValue::from_str(&format!("/workouts/{}", workout_id))?,
     );
     Ok((headers, Html("Exercise added".to_string())).into_response())
+}
+
+pub async fn update_plan_exercise(
+    Path((workout_id, entry_id)): Path<(String, String)>,
+    State(database_pool): State<SqlitePool>,
+    session: Session,
+    Form(form): Form<PlanTargetForm>,
+) -> Result<impl IntoResponse, AppError> {
+    require_own_workout(&database_pool, &session, &workout_id).await?;
+    let target = form.checked().map_err(AppError::BadRequest)?;
+
+    let updated = sqlx::query!(
+        "UPDATE workout_exercises
+         SET target_sets = ?, target_weight = ?, rep_min = ?, rep_max = ?, notes = ?
+         WHERE id = ? AND workout_id = ?",
+        target.target_sets,
+        target.target_weight,
+        target.rep_min,
+        target.rep_max,
+        target.notes,
+        entry_id,
+        workout_id
+    )
+    .execute(&database_pool)
+    .await?;
+
+    if updated.rows_affected() == 0 {
+        return Err(AppError::NotFound("Exercise is not part of this workout".to_string()));
+    }
+    redirect_to_workout(&workout_id)
+}
+
+pub async fn remove_plan_exercise(
+    Path((workout_id, entry_id)): Path<(String, String)>,
+    State(database_pool): State<SqlitePool>,
+    session: Session,
+) -> Result<impl IntoResponse, AppError> {
+    require_own_workout(&database_pool, &session, &workout_id).await?;
+
+    let mut order = plan_order(&database_pool, &workout_id).await?;
+    order.retain(|id| *id != entry_id);
+
+    let mut tx = database_pool.begin().await?;
+    sqlx::query!(
+        "DELETE FROM workout_exercises WHERE id = ? AND workout_id = ?",
+        entry_id,
+        workout_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    write_order(&mut tx, &order).await?;
+    tx.commit().await?;
+
+    redirect_to_workout(&workout_id)
+}
+
+pub async fn move_plan_exercise(
+    Path((workout_id, entry_id)): Path<(String, String)>,
+    State(database_pool): State<SqlitePool>,
+    session: Session,
+    Form(form): Form<MoveExerciseForm>,
+) -> Result<impl IntoResponse, AppError> {
+    require_own_workout(&database_pool, &session, &workout_id).await?;
+
+    let mut order = plan_order(&database_pool, &workout_id).await?;
+    let from = order
+        .iter()
+        .position(|id| *id == entry_id)
+        .ok_or_else(|| AppError::NotFound("Exercise is not part of this workout".to_string()))?;
+    let to = match form.direction.as_str() {
+        "up" => from.saturating_sub(1),
+        "down" => (from + 1).min(order.len() - 1),
+        _ => return Err(AppError::BadRequest("Direction must be 'up' or 'down'".to_string())),
+    };
+    order.swap(from, to);
+
+    let mut tx = database_pool.begin().await?;
+    write_order(&mut tx, &order).await?;
+    tx.commit().await?;
+
+    redirect_to_workout(&workout_id)
+}
+
+async fn plan_order(database_pool: &SqlitePool, workout_id: &str) -> Result<Vec<String>, AppError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM workout_exercises WHERE workout_id = ? ORDER BY position",
+        workout_id
+    )
+    .fetch_all(database_pool)
+    .await?)
+}
+
+/// Positionen lückenlos ab 1 vergeben.
+async fn write_order(conn: &mut sqlx::SqliteConnection, order: &[String]) -> Result<(), AppError> {
+    for (index, id) in order.iter().enumerate() {
+        let position = index as i32 + 1;
+        sqlx::query!("UPDATE workout_exercises SET position = ? WHERE id = ?", position, id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 pub async fn update_workout_schedule(
@@ -573,6 +708,9 @@ pub fn router() -> Router<SqlitePool> {
         .route("/workouts/{id}", get(show_workout))
         .route("/workouts/{id}/export", get(export_workout))
         .route("/workouts/{id}/exercises", post(add_exercise_to_workout))
+        .route("/workouts/{id}/exercises/{entry}", post(update_plan_exercise))
+        .route("/workouts/{id}/exercises/{entry}/delete", post(remove_plan_exercise))
+        .route("/workouts/{id}/exercises/{entry}/move", post(move_plan_exercise))
         .route("/workouts/{id}/schedule", post(update_workout_schedule))
         .route("/workouts/{id}/toggle", post(toggle_workout_active))
 }
@@ -594,6 +732,8 @@ mod tests {
                     instructions: Some("Sauber ausführen.".into()),
                     video_url: None,
                     sets: 3,
+                    reps: None,
+                    measure: "reps".into(),
                     weight: None,
                     notes: None,
                 },
@@ -604,6 +744,8 @@ mod tests {
                     instructions: None,
                     video_url: None,
                     sets: 3,
+                    reps: None,
+                    measure: "reps".into(),
                     weight: None,
                     notes: None,
                 },
@@ -654,6 +796,8 @@ mod tests {
             instructions: Some("Auch sauber.".into()),
             video_url: None,
             sets: 5,
+            reps: None,
+            measure: "reps".into(),
             weight: Some(60.0),
             notes: Some("langsam".into()),
         });
@@ -697,6 +841,8 @@ mod tests {
                 instructions: Some("Fremde Anleitung".into()),
                 video_url: Some("https://example.com".into()),
                 sets: 3,
+                reps: None,
+                measure: "reps".into(),
                 weight: None,
                 notes: None,
             }],
@@ -713,5 +859,64 @@ mod tests {
         let instructions = sqlx::query_scalar!("SELECT instructions FROM exercises WHERE id = 'ex-1'")
             .fetch_one(&pool).await.unwrap();
         assert_eq!(instructions, "Originalanleitung", "import must not overwrite the library");
+    }
+
+    use crate::test_support::{TestApp, run_sql, seed_training};
+
+    async fn order(pool: &SqlitePool) -> Vec<(i64, String)> {
+        sqlx::query_as("SELECT position, id FROM workout_exercises WHERE workout_id = 'w' ORDER BY position")
+            .fetch_all(pool).await.unwrap()
+    }
+
+    async fn app_with_three_exercises(pool: &SqlitePool) -> TestApp {
+        seed_training(pool).await;
+        run_sql(pool, &[
+            "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, created_at) VALUES ('x2', 'w', 'p', 2, 3, '')",
+            "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, created_at) VALUES ('x3', 'w', 'e', 3, 3, '')",
+        ]).await;
+        TestApp::logged_in_as(router(), pool, "u").await
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn plan_exercise_can_be_edited_and_is_shown(pool: SqlitePool) {
+        let app = app_with_three_exercises(&pool).await;
+        let reply = app.post("/workouts/w/exercises/x2", "target_sets=2&target_weight=&rep_min=20&rep_max=40&notes=").await;
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        assert!(app.get("/workouts/w").await.body.contains("Target 20–40 s"));
+        assert_eq!(app.post("/workouts/w/exercises/x2", "target_sets=2&rep_min=12&rep_max=8").await.status, 400);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn exercise_is_added_with_empty_optional_fields(pool: SqlitePool) {
+        let app = app_with_three_exercises(&pool).await;
+        let reply = app.post("/workouts/w/exercises", "exercise_id=e&target_sets=3&target_weight=7,5&rep_min=&rep_max=&notes=").await;
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        assert_eq!(order(&pool).await.len(), 4);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn moving_and_removing_keeps_positions_without_gaps(pool: SqlitePool) {
+        let app = app_with_three_exercises(&pool).await;
+        app.post("/workouts/w/exercises/x3/move", "direction=up").await;
+        app.post("/workouts/w/exercises/we/move", "direction=up").await;
+        assert_eq!(order(&pool).await, [(1, "we".into()), (2, "x3".into()), (3, "x2".into())]);
+        app.post("/workouts/w/exercises/we/delete", "").await;
+        assert_eq!(order(&pool).await, [(1, "x3".into()), (2, "x2".into())]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn foreign_plans_cannot_be_edited(pool: SqlitePool) {
+        app_with_three_exercises(&pool).await;
+        let stranger = TestApp::logged_in_as(router(), &pool, "someone-else").await;
+        run_sql(&pool, &["INSERT INTO users (id, name, created_at) VALUES ('someone-else', 'X', '')"]).await;
+        assert_eq!(stranger.post("/workouts/w/exercises/we/delete", "").await.status, 404);
+        assert_eq!(stranger.post("/workouts/w/exercises/we", "target_sets=1").await.status, 404);
+        assert_eq!(order(&pool).await.len(), 3);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn schedule_without_a_day_is_accepted(pool: SqlitePool) {
+        let app = app_with_three_exercises(&pool).await;
+        assert_eq!(app.post("/workouts/w/schedule", "schedule_type=rotation&schedule_day=").await.status, 200);
     }
 }

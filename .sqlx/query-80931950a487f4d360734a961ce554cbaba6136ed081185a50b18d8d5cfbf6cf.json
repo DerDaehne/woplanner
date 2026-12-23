@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT weight as \"weight: f32\", reps as \"reps: i32\" FROM completed_sets\n           WHERE exercise_id = ?1 AND active_workout_id IN (\n               SELECT id FROM completed_workouts WHERE user_id = ?2\n               UNION ALL\n               SELECT id FROM active_workouts WHERE user_id = ?2\n           )",
+  "describe": {
+    "columns": [
+      {
+        "name": "weight: f32",
+        "ordinal": 0,
+        "type_info": "Float"
+      },
+      {
+        "name": "reps: i32",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "80931950a487f4d360734a961ce554cbaba6136ed081185a50b18d8d5cfbf6cf"
+}

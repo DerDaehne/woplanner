@@ -172,6 +172,8 @@ exercises:                                   # 1 bis 50
       explosiv nach oben drücken.
     video_url: https://www.youtube.com/watch?v=xyz   # optional
     sets: 4                                  # 1 bis 50, Standard 3
+    reps: 8-12                               # optional, Ziel je Satz; auch 10
+    measure: reps                            # optional: reps | seconds (Halteübung), gilt nur für neue Übungen
     weight: 80.0                             # optional; fehlt = Körpergewicht
     notes: Aufwärmsatz mit 60 kg             # optional
 ```
@@ -187,6 +189,18 @@ Regeln, die beim Erzeugen zählen:
 Vollständige Begründung: Notiz `concept-workout-yaml`.
 Implementierung: `src/workout_yaml.rs` (Format plus Parser, ohne Fremdbibliothek —
 crates.io ist in dieser Umgebung nicht erreichbar).
+
+## Trainingslogik
+
+`src/training.rs` enthält Steigerungsvorschlag und PR-Regel als reine Funktionen
+mit Tests. Handler laden nur Daten und zeigen das Ergebnis. PRs werden aus
+`completed_sets` berechnet; die Tabelle `personal_records` wird nicht mehr benutzt.
+
+Neue Migrationen brauchen eine **zwölfstellige** Version (`JJJJMMTTNNNN`):
+`202509221` ist größer als jede achtstellige, eine kürzere liefe auf einer
+frischen Datenbank vor den alten Tabellen.
+
+Tests, die einen angemeldeten Nutzer brauchen, benutzen `src/test_support.rs`.
 
 ## Mobile-First PWA Considerations
 

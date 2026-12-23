@@ -57,6 +57,8 @@ pub struct WorkoutExercise {
     pub position: i32,
     pub target_sets: i32,
     pub target_weight: Option<f32>,
+    pub rep_min: Option<i32>,
+    pub rep_max: Option<i32>,
     pub notes: Option<String>,
     pub created_at: String,
 }
@@ -136,6 +138,8 @@ impl WorkoutExercise {
             position,
             target_sets,
             target_weight,
+            rep_min: None,
+            rep_max: None,
             notes: None,
             created_at: chrono::Utc::now().to_rfc3339(),
         }
@@ -160,7 +164,20 @@ pub struct CreateWorkoutForm {
 #[derive(Debug, Deserialize)]
 pub struct AddExerciseToWorkoutForm {
     pub exercise_id: String,
+    #[serde(flatten)]
+    pub target: PlanTargetForm,
+}
+
+/// Was sich an einer Planübung einstellen lässt — beim Anlegen und beim Bearbeiten.
+#[derive(Debug, Deserialize)]
+pub struct PlanTargetForm {
+    #[serde(deserialize_with = "required_number")]
     pub target_sets: i32,
+    #[serde(default, deserialize_with = "optional_number")]
+    pub rep_min: Option<i32>,
+    #[serde(default, deserialize_with = "optional_number")]
+    pub rep_max: Option<i32>,
+    #[serde(default, deserialize_with = "crate::models::active_workout::weight_field")]
     pub target_weight: Option<f32>,
     pub notes: Option<String>,
 }
@@ -168,7 +185,54 @@ pub struct AddExerciseToWorkoutForm {
 #[derive(Debug, Deserialize)]
 pub struct UpdateWorkoutScheduleForm {
     pub schedule_type: String,
+    #[serde(default, deserialize_with = "optional_number")]
     pub schedule_day: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MoveExerciseForm {
+    pub direction: String,
+}
+
+/// Leeres Formularfeld heißt `None`. Browser schicken es als `feld=` mit,
+/// und serde scheitert daran, "" als Zahl zu lesen.
+fn optional_number<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match Option::<String>::deserialize(deserializer)?.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(raw) => raw.parse().map(Some).map_err(serde::de::Error::custom),
+    }
+}
+
+/// `serde(flatten)` reicht Formularwerte als Text durch, i32 liest das nicht von selbst.
+fn required_number<'de, D>(deserializer: D) -> Result<i32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    String::deserialize(deserializer)?.trim().parse().map_err(serde::de::Error::custom)
+}
+
+impl PlanTargetForm {
+    /// Prüfen und vereinheitlichen: ein einzelner Wert gilt als "genau so viele".
+    pub fn checked(mut self) -> Result<Self, String> {
+        if !(1..=50).contains(&self.target_sets) {
+            return Err("Target sets must be between 1 and 50".into());
+        }
+        if self.target_weight.is_some_and(|w| !(0.0..=1000.0).contains(&w)) {
+            return Err("Weight must be between 0 and 1000 kg".into());
+        }
+        let (min, max) = (self.rep_min.or(self.rep_max), self.rep_max.or(self.rep_min));
+        if let (Some(min), Some(max)) = (min, max)
+            && !(1 <= min && min <= max && max <= 3600)
+        {
+            return Err("Target must be a range between 1 and 3600, smaller number first".into());
+        }
+        (self.rep_min, self.rep_max) = (min, max);
+        self.notes = self.notes.filter(|n| !n.trim().is_empty());
+        Ok(self)
+    }
 }
 
 #[cfg(test)]

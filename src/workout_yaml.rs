@@ -23,6 +23,10 @@ pub struct PlanExercise {
     pub instructions: Option<String>,
     pub video_url: Option<String>,
     pub sets: i64,
+    /// Ziel je Satz als (von, bis), in der Messart der Übung.
+    pub reps: Option<(i64, i64)>,
+    /// "reps" oder "seconds". Gilt nur, wenn die Übung neu angelegt wird.
+    pub measure: String,
     pub weight: Option<f64>,
     pub notes: Option<String>,
 }
@@ -53,6 +57,10 @@ pub const MAX_EXERCISES: usize = 50;
 pub const MAX_SETS: i64 = 50;
 pub const MAX_NAME_LEN: usize = 100;
 
+pub const MAX_REPS: i64 = 3600;
+pub const DEFAULT_MEASURE: &str = "reps";
+
+const MEASURES: [&str; 2] = ["reps", "seconds"];
 const SCHEDULE_TYPES: [&str; 4] = ["manual", "rotation", "weekly", "disabled"];
 
 // ---------------------------------------------------------------- Schreiben
@@ -118,6 +126,14 @@ pub fn to_yaml(plan: &WorkoutPlan) -> String {
             out.push_str(&format!("    video_url: {}\n", scalar(url)));
         }
         out.push_str(&format!("    sets: {}\n", ex.sets));
+        match ex.reps {
+            Some((min, max)) if min == max => out.push_str(&format!("    reps: {min}\n")),
+            Some((min, max)) => out.push_str(&format!("    reps: {min}-{max}\n")),
+            None => {}
+        }
+        if ex.measure != DEFAULT_MEASURE {
+            out.push_str(&format!("    measure: {}\n", scalar(&ex.measure)));
+        }
         if let Some(weight) = ex.weight {
             out.push_str(&format!("    weight: {weight}\n"));
         }
@@ -378,11 +394,22 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
     Ok(WorkoutPlan { name, description, schedule_type, schedule_day, exercises })
 }
 
+/// `8-12` oder `10`.
+fn parse_reps(raw: &str, number: usize, position: usize) -> Result<(i64, i64), ParseError> {
+    let (min, max) = raw.split_once(['-', '–']).unwrap_or((raw, raw));
+    match (min.trim().parse::<i64>(), max.trim().parse::<i64>()) {
+        (Ok(min), Ok(max)) if 1 <= min && min <= max && max <= MAX_REPS => Ok((min, max)),
+        _ => err(number, format!("exercise {position}: reps must look like '8-12' or '10', between 1 and {MAX_REPS}")),
+    }
+}
+
 fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<PlanExercise, ParseError> {
     let mut name = None;
     let mut instructions = None;
     let mut video_url = None;
     let mut sets = None;
+    let mut reps = None;
+    let mut measure = DEFAULT_MEASURE.to_string();
     let mut weight = None;
     let mut notes = None;
 
@@ -398,6 +425,18 @@ fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<P
                     return err(*number, format!("exercise {position}: sets must be between 1 and {MAX_SETS}"));
                 }
                 sets = Some(parsed);
+            }
+            "reps" => {
+                reps = match unquote(value) {
+                    None => None,
+                    Some(raw) => Some(parse_reps(&raw, *number, position)?),
+                };
+            }
+            "measure" => {
+                measure = unquote(value).unwrap_or_else(|| DEFAULT_MEASURE.into());
+                if !MEASURES.contains(&measure.as_str()) {
+                    return err(*number, format!("exercise {position}: measure must be one of {}", MEASURES.join(", ")));
+                }
             }
             "weight" => {
                 weight = match unquote(value) {
@@ -430,6 +469,8 @@ fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<P
         instructions,
         video_url,
         sets: sets.unwrap_or(3),
+        reps,
+        measure,
         weight,
         notes,
     })
@@ -451,6 +492,8 @@ mod tests {
                     instructions: Some("Auf die Bank legen.\nExplosiv drücken.".into()),
                     video_url: Some("https://www.youtube.com/watch?v=abc".into()),
                     sets: 4,
+                    reps: Some((8, 12)),
+                    measure: "reps".into(),
                     weight: Some(80.0),
                     notes: Some("Aufwärmen mit 60kg".into()),
                 },
@@ -459,10 +502,27 @@ mod tests {
                     instructions: None,
                     video_url: None,
                     sets: 3,
+                    reps: Some((30, 30)),
+                    measure: "seconds".into(),
                     weight: None,
                     notes: None,
                 },
             ],
+        }
+    }
+
+    #[test]
+    fn file_without_targets_still_imports() {
+        let plan = from_yaml("version: 1\nname: Alt\nexercises:\n  - name: Rudern\n    sets: 3\n    weight: 17.5\n").unwrap();
+        assert_eq!(plan.exercises[0].reps, None);
+        assert_eq!(plan.exercises[0].measure, "reps");
+    }
+
+    #[test]
+    fn broken_targets_are_rejected() {
+        for line in ["reps: 12-8", "reps: 0", "reps: viele", "measure: minutes"] {
+            let text = format!("version: 1\nname: X\nexercises:\n  - name: Rudern\n    {line}\n");
+            assert!(from_yaml(&text).is_err(), "{line} must be rejected");
         }
     }
 
@@ -577,6 +637,8 @@ mod tests {
                 instructions: None,
                 video_url: None,
                 sets: 3,
+                reps: None,
+                measure: "reps".into(),
                 weight: None,
                 notes: Some("# not a comment".into()),
             }],

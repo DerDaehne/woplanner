@@ -41,9 +41,14 @@ pub struct CompletedWorkout {
 // view modeL: exercise info
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct WorkoutExerciseDetail {
+    /// Zeile in workout_exercises, nicht die Übung.
+    pub id: String,
     pub position: i32,
     pub target_sets: i32,
     pub target_weight: Option<f32>,
+    pub rep_min: Option<i32>,
+    pub rep_max: Option<i32>,
+    pub measure: String,
     pub notes: Option<String>,
     pub exercise_id: String,
     pub exercise_name: String,
@@ -85,6 +90,43 @@ pub fn youtube_embed_id(url: &str) -> Option<String> {
 }
 
 impl WorkoutExerciseDetail {
+    pub fn is_timed(&self) -> bool {
+        self.measure == "seconds"
+    }
+
+    /// Ziel für den Steigerungsvorschlag. Ohne eigenes Ziel gilt 8–12
+    /// Wiederholungen oder 20–60 Sekunden.
+    pub fn training_target(&self) -> crate::training::Target {
+        let (min, max) = if self.is_timed() { (20, 60) } else { (8, 12) };
+        crate::training::Target {
+            sets: self.target_sets,
+            weight: self.target_weight,
+            rep_min: self.rep_min.unwrap_or(min),
+            rep_max: self.rep_max.unwrap_or(max),
+            timed: self.is_timed(),
+        }
+    }
+
+    /// Gewicht als Wert für ein Eingabefeld, leer bei Körpergewicht.
+    pub fn weight_input(&self) -> String {
+        self.target_weight.map(|w| w.to_string()).unwrap_or_default()
+    }
+
+    pub fn rep_min_input(&self) -> String {
+        self.rep_min.map(|n| n.to_string()).unwrap_or_default()
+    }
+
+    pub fn rep_max_input(&self) -> String {
+        self.rep_max.map(|n| n.to_string()).unwrap_or_default()
+    }
+
+    /// "8–12", "10" oder `None` ohne Ziel.
+    pub fn target_display(&self) -> Option<String> {
+        let (min, max) = (self.rep_min?, self.rep_max?);
+        let unit = if self.is_timed() { " s" } else { "" };
+        Some(if min == max { format!("{min}{unit}") } else { format!("{min}–{max}{unit}") })
+    }
+
     pub fn youtube_embed_id(&self) -> Option<String> {
         youtube_embed_id(self.exercise_video_url.as_ref()?)
     }
@@ -258,9 +300,31 @@ pub struct StartWorkoutForm {
 #[derive(Debug, Deserialize)]
 pub struct CompleteSetForm {
     pub exercise_id: String,
+    #[serde(default, deserialize_with = "weight_field")]
     pub weight: Option<f32>,
     pub reps: i32,
     pub notes: Option<String>,
+}
+
+/// Gewicht aus einem Formularfeld: Komma oder Punkt, leer und 0 heißen
+/// Körpergewicht und werden zu `None`.
+pub fn parse_weight(raw: &str) -> Result<Option<f32>, String> {
+    let raw = raw.trim().replace(',', ".");
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    match raw.parse::<f32>() {
+        Ok(weight) if weight.is_finite() => Ok(Some(weight).filter(|w| *w != 0.0)),
+        _ => Err(format!("'{raw}' is not a weight")),
+    }
+}
+
+pub fn weight_field<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<String>::deserialize(deserializer)?;
+    parse_weight(raw.as_deref().unwrap_or_default()).map_err(serde::de::Error::custom)
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,6 +335,26 @@ pub struct FinishTrainingForm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weight_accepts_comma_and_point() {
+        assert_eq!(parse_weight("7,5"), Ok(Some(7.5)));
+        assert_eq!(parse_weight(" 7.5 "), Ok(Some(7.5)));
+    }
+
+    #[test]
+    fn empty_and_zero_weight_mean_bodyweight() {
+        assert_eq!(parse_weight(""), Ok(None));
+        assert_eq!(parse_weight("0"), Ok(None));
+        assert_eq!(parse_weight("0,0"), Ok(None));
+    }
+
+    #[test]
+    fn weight_rejects_text_and_infinity() {
+        assert!(parse_weight("schwer").is_err());
+        assert!(parse_weight("inf").is_err());
+        assert!(parse_weight("NaN").is_err());
+    }
 
     // CompletedSet Tests
     #[test]

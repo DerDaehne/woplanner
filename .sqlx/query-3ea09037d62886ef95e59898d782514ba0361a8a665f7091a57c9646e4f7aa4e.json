@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, name, instructions, video_url, created_at FROM exercises WHERE id = ?",
+  "query": "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name",
   "describe": {
     "columns": [
       {
@@ -27,18 +27,24 @@
         "name": "created_at",
         "ordinal": 4,
         "type_info": "Text"
+      },
+      {
+        "name": "measure",
+        "ordinal": 5,
+        "type_info": "Text"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "664133a29695b2e84bfc1c721550cd7fefde5a1d25a8fcd40e192f8944157416"
+  "hash": "3ea09037d62886ef95e59898d782514ba0361a8a665f7091a57c9646e4f7aa4e"
 }

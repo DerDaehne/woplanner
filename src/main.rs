@@ -4,6 +4,9 @@ mod filters;
 mod handlers;
 mod models;
 mod templates;
+#[cfg(test)]
+mod test_support;
+mod training;
 mod workout_yaml;
 
 use axum::{

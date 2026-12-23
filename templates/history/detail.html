@@ -71,7 +71,7 @@
                 <div class="wo-set-num">{{ set.set_number }}</div>
                 <div>
                   <div class="wo-meta">
-                    {{ set.weight_display() }} × {{ set.reps }} reps
+                    {{ set.weight_display() }} × {{ set.amount_display() }}
                   </div>
                   {% match set.notes %}
                     {% when Some with (notes) %}

@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT measure FROM exercises WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "measure",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7449fbe046607610d446dfef04892b50dbfcbe6e85c600a51496334c344be1b3"
+}

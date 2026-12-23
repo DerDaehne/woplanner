@@ -76,10 +76,16 @@ pub struct SetDetail {
     pub set_number: i32,
     pub weight: Option<f32>,
     pub reps: i32,
+    pub measure: String,
     pub notes: Option<String>,
 }
 
 impl SetDetail {
+    pub fn amount_display(&self) -> String {
+        let unit = if self.measure == "seconds" { "s" } else { "reps" };
+        format!("{} {unit}", self.reps)
+    }
+
     pub fn weight_display(&self) -> String {
         match self.weight {
             Some(w) => format!("{:.1}kg", w),
@@ -191,6 +197,7 @@ pub async fn show_history_detail(
             cs.set_number as "set_number: i32",
             cs.weight as "weight: f32",
             cs.reps as "reps: i32",
+            e.measure,
             cs.notes
         FROM completed_sets cs
         JOIN exercises e ON cs.exercise_id = e.id
@@ -208,6 +215,7 @@ pub async fn show_history_detail(
             set_number: set.set_number,
             weight: set.weight,
             reps: set.reps,
+            measure: set.measure,
             notes: set.notes,
         };
 

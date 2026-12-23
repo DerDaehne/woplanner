@@ -1,9 +1,10 @@
 use crate::error::AppError;
-use crate::handlers::personal_records::check_and_update_prs;
+use crate::handlers::workouts::plan_exercises;
 use crate::models::{
     ActiveWorkout, ActiveWorkoutView, CompleteSetForm, CompletedSet, CompletedSetDetail,
     CompletedWorkout, FinishTrainingForm, StartWorkoutForm, User, Workout, WorkoutExerciseDetail,
 };
+use crate::training::{PastSession, PastSet, kg, personal_record, suggest, too_heavy_hint};
 use askama::Template;
 use axum::{
     Form, Router,
@@ -20,10 +21,13 @@ use tower_sessions::Session;
 pub struct LiveTrainingTemplate {
     pub active_workout_view: ActiveWorkoutView,
     pub current_exercise_sets: Vec<CompletedSetDetail>,
+    /// Vorbelegung des Gewichtsfelds: das zuletzt benutzte, sonst das geplante.
+    pub weight_prefill: Option<f32>,
     pub current_user: Option<User>,
     pub is_dashboard: bool,
-    pub pr_notifications: Option<Vec<String>>,
-    pub overload_suggestion: Option<String>,
+    pub personal_record: Option<String>,
+    pub too_heavy_hint: Option<String>,
+    pub next_set: Option<NextSet>,
 }
 
 async fn get_current_user(session: &Session, database_pool: &SqlitePool) -> Result<Option<User>, AppError> {
@@ -42,27 +46,7 @@ async fn determine_current_exercise(
     active_workout_id: &str,
     workout_id: &str,
 ) -> Result<Option<WorkoutExerciseDetail>, AppError> {
-    let workout_exercise = sqlx::query_as!(
-        WorkoutExerciseDetail,
-        r#"SELECT
-            we.position as "position: i32",
-            we.target_sets as "target_sets: i32",
-            we.target_weight as "target_weight: f32",
-            we.notes,
-            e.id as exercise_id,
-            e.name as exercise_name,
-            e.instructions as exercise_instructions,
-            e.video_url as exercise_video_url
-           FROM workout_exercises we
-           INNER JOIN exercises e ON we.exercise_id = e.id
-           WHERE we.workout_id = ?
-           ORDER BY we.position ASC"#,
-        workout_id
-    )
-    .fetch_all(database_pool)
-    .await?;
-
-    for exercise in workout_exercise {
+    for exercise in plan_exercises(database_pool, workout_id).await? {
         let completed_sets_count = sqlx::query_scalar!(
             "SELECT COUNT(*) FROM completed_sets WHERE active_workout_id = ? AND exercise_id = ?",
             active_workout_id,
@@ -105,38 +89,80 @@ async fn calculate_progress_percent(
     Ok((completed_sets_count / total_planned_sets * 100.0).min(100.0))
 }
 
-/// Generate progressive overload suggestion based on completed set
-fn generate_overload_suggestion(completed_set: &CompletedSet, _current_weight: Option<f32>) -> Option<String> {
-    // Only provide suggestions for weighted exercises
-    let weight = match completed_set.weight {
-        Some(w) => w,
-        None => return None, // No suggestions for bodyweight exercises
-    };
+/// Die letzten zwei abgeschlossenen Trainings mit dieser Übung, neuestes zuerst.
+async fn last_sessions(
+    database_pool: &SqlitePool,
+    user_id: &str,
+    exercise_id: &str,
+) -> Result<Vec<PastSession>, AppError> {
+    let rows = sqlx::query!(
+        r#"SELECT
+            cs.active_workout_id as session_id,
+            CAST(julianday('now') - julianday(cw.completed_at) AS INTEGER) as "days_ago!: i64",
+            cs.weight as "weight: f32",
+            cs.reps as "reps: i32"
+           FROM completed_sets cs
+           JOIN completed_workouts cw ON cw.id = cs.active_workout_id
+           WHERE cs.exercise_id = ?1 AND cw.id IN (
+               SELECT DISTINCT w.id FROM completed_workouts w
+               JOIN completed_sets s ON s.active_workout_id = w.id
+               WHERE w.user_id = ?2 AND s.exercise_id = ?1
+               ORDER BY w.completed_at DESC LIMIT 2
+           )
+           ORDER BY cw.completed_at DESC, cs.completed_at"#,
+        exercise_id,
+        user_id
+    )
+    .fetch_all(database_pool)
+    .await?;
 
-    if completed_set.reps > 12 {
-        // User is doing too many reps - suggest increasing weight
-        let suggested_weight = weight + 2.5; // Standard increment of 2.5kg
-        Some(format!(
-            "💪 Du schaffst mehr als 12 Wiederholungen! Versuche es beim nächsten Set mit {}kg für optimales Muskelwachstum.",
-            suggested_weight
-        ))
-    } else if completed_set.reps < 6 {
-        // User is struggling - suggest decreasing weight
-        let suggested_weight = (weight - 2.5).max(0.0); // Don't go below 0
-        if suggested_weight > 0.0 {
-            Some(format!(
-                "⚠️ Weniger als 6 Wiederholungen können auf zu hohes Gewicht hindeuten. Versuche es mit {}kg für bessere Form und Kontrolle.",
-                suggested_weight
-            ))
-        } else {
-            Some(
-                "⚠️ Weniger als 6 Wiederholungen - versuche mit weniger Gewicht oder Bodyweight zu trainieren für bessere Form.".to_string()
-            )
+    let mut sessions: Vec<PastSession> = Vec::new();
+    let mut current_id = None;
+    for row in rows {
+        if current_id.as_ref() != Some(&row.session_id) {
+            sessions.push(PastSession { days_ago: row.days_ago, sets: Vec::new() });
+            current_id = Some(row.session_id);
         }
-    } else {
-        // Reps are in the optimal range (6-12), no suggestion needed
-        None
+        if let Some(session) = sessions.last_mut() {
+            session.sets.push(PastSet { weight: row.weight, reps: row.reps });
+        }
     }
+    Ok(sessions)
+}
+
+/// Alle Sätze des Nutzers mit dieser Übung, auch aus dem laufenden Training.
+async fn all_sets(
+    database_pool: &SqlitePool,
+    user_id: &str,
+    exercise_id: &str,
+) -> Result<Vec<PastSet>, AppError> {
+    Ok(sqlx::query_as!(
+        PastSet,
+        r#"SELECT weight as "weight: f32", reps as "reps: i32" FROM completed_sets
+           WHERE exercise_id = ?1 AND active_workout_id IN (
+               SELECT id FROM completed_workouts WHERE user_id = ?2
+               UNION ALL
+               SELECT id FROM active_workouts WHERE user_id = ?2
+           )"#,
+        exercise_id,
+        user_id
+    )
+    .fetch_all(database_pool)
+    .await?)
+}
+
+async fn owned_weights(database_pool: &SqlitePool, user_id: &str) -> Result<Vec<f32>, AppError> {
+    let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = ?", user_id)
+        .fetch_one(database_pool)
+        .await?;
+    Ok(user.weights())
+}
+
+/// Was vor dem Satz auf dem Bildschirm steht.
+pub struct NextSet {
+    pub last_time: Option<String>,
+    pub suggestion: String,
+    pub reason: String,
 }
 
 pub async fn start_training(
@@ -277,6 +303,30 @@ pub async fn show_live_training(
         Vec::new()
     };
 
+    let mut next_set = None;
+    let mut weight_prefill = None;
+    if let Some(exercise) = &current_exercise {
+        let owned = owned_weights(&database_pool, &active_workout.user_id).await?;
+        let sessions = last_sessions(&database_pool, &active_workout.user_id, &exercise.exercise_id).await?;
+        let target = exercise.training_target();
+        let suggestion = suggest(&sessions, &target, &owned);
+
+        // Neuester Satz zuerst (ORDER BY completed_at DESC).
+        weight_prefill = match current_exercise_sets.first() {
+            Some(last_set) => last_set.weight,
+            None => suggestion.weight,
+        };
+        let unit = if target.timed { " s" } else { "" };
+        let weight = suggestion.weight.map(|w| format!("{} kg × ", kg(w))).unwrap_or_default();
+        next_set = Some(NextSet {
+            last_time: sessions
+                .first()
+                .map(|s| format!("vor {} Tagen: {}", s.days_ago, s.summary(target.timed))),
+            suggestion: format!("{} Sätze: {weight}{}{unit}", suggestion.sets, suggestion.reps),
+            reason: suggestion.reason,
+        });
+    }
+
     let active_workout_view = ActiveWorkoutView {
         active_workout,
         workout_name: workout.name,
@@ -285,25 +335,18 @@ pub async fn show_live_training(
         progress_percent,
     };
 
-    // Retrieve and clear PR notifications from session
-    let pr_notifications: Option<Vec<String>> = session.get("pr_notifications").await.ok().flatten();
-    if pr_notifications.is_some() {
-        let _ = session.remove::<Vec<String>>("pr_notifications").await;
-    }
-
-    // Retrieve and clear overload suggestion from session
-    let overload_suggestion: Option<String> = session.get("overload_suggestion").await.ok().flatten();
-    if overload_suggestion.is_some() {
-        let _ = session.remove::<String>("overload_suggestion").await;
-    }
+    let personal_record: Option<String> = session.remove("personal_record").await?;
+    let too_heavy_hint: Option<String> = session.remove("too_heavy_hint").await?;
 
     let template = LiveTrainingTemplate {
         active_workout_view,
         current_exercise_sets,
+        weight_prefill,
         current_user,
         is_dashboard: false,
-        pr_notifications,
-        overload_suggestion,
+        personal_record,
+        too_heavy_hint,
+        next_set,
     };
 
     Ok(Html(template.render()?).into_response())
@@ -319,8 +362,13 @@ pub async fn complete_set(
     if form.exercise_id.is_empty() {
         return Err(AppError::BadRequest("Exercise ID cannot be empty".to_string()));
     }
-    if form.reps < 1 || form.reps > 100 {
-        return Err(AppError::BadRequest("Reps must be between 1 and 100".to_string()));
+    let measure = sqlx::query_scalar!("SELECT measure FROM exercises WHERE id = ?", form.exercise_id)
+        .fetch_optional(&database_pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Exercise not found".to_string()))?;
+    let (unit, max) = if measure == "seconds" { ("Seconds", 3600) } else { ("Reps", 100) };
+    if !(1..=max).contains(&form.reps) {
+        return Err(AppError::BadRequest(format!("{unit} must be between 1 and {max}")));
     }
     if let Some(weight) = form.weight {
         if weight < 0.0 || weight > 10000.0 {
@@ -341,6 +389,8 @@ pub async fn complete_set(
         Some(workout) => workout,
         None => return Err(AppError::NotFound("Active workout not found".to_string())),
     };
+
+    let earlier_sets = all_sets(&database_pool, &active_workout.user_id, &form.exercise_id).await?;
 
     let next_set_number = sqlx::query_scalar!(
         "SELECT COALESCE(MAX(set_number), 0) +1
@@ -378,24 +428,17 @@ pub async fn complete_set(
         completed_set.created_at
     ).execute(&database_pool).await?;
 
-    // Check for new personal records
-    if let Ok(prs) = check_and_update_prs(
-        &database_pool,
-        &active_workout.user_id,
-        &form.exercise_id,
-        &completed_set,
-    )
-    .await
-    {
-        if !prs.is_empty() {
-            // Store PR notifications in session for display
-            let _ = session.insert("pr_notifications", prs).await;
-        }
+    let set = PastSet { weight: completed_set.weight, reps: completed_set.reps };
+    if let Some(record) = personal_record(&earlier_sets, set, measure == "seconds") {
+        session.insert("personal_record", record).await?;
     }
 
-    // Generate progressive overload suggestion
-    if let Some(suggestion) = generate_overload_suggestion(&completed_set, form.weight) {
-        let _ = session.insert("overload_suggestion", suggestion).await;
+    let planned = plan_exercises(&database_pool, &active_workout.workout_id).await?;
+    if let Some(exercise) = planned.iter().find(|e| e.exercise_id == form.exercise_id) {
+        let owned = owned_weights(&database_pool, &active_workout.user_id).await?;
+        if let Some(hint) = too_heavy_hint(set, exercise.training_target().rep_min, &owned) {
+            session.insert("too_heavy_hint", hint).await?;
+        }
     }
 
     let mut headers = HeaderMap::new();
@@ -447,6 +490,8 @@ pub async fn finish_training(
     let completed_workout =
         CompletedWorkout::new(active_workout, total_sets, total_volume_kg, notes);
 
+    let mut tx = database_pool.begin().await?;
+
     sqlx::query!(
         r#"INSERT INTO completed_workouts
             (id, user_id, workout_id, started_at, completed_at, total_duration_minutes, total_sets, total_volume_kg, notes, created_at)
@@ -461,14 +506,16 @@ pub async fn finish_training(
         completed_workout.total_volume_kg,
         completed_workout.notes,
         completed_workout.created_at
-    ).execute(&database_pool).await?;
+    ).execute(&mut *tx).await?;
 
     sqlx::query!(
         "DELETE FROM active_workouts WHERE id = ?",
         active_workout_id
     )
-    .execute(&database_pool)
+    .execute(&mut *tx)
     .await?;
+
+    tx.commit().await?;
 
     let mut headers = HeaderMap::new();
     headers.insert("HX-Redirect", HeaderValue::from_static("/dashboard"));
@@ -485,4 +532,79 @@ pub fn router() -> Router<SqlitePool> {
         .route("/live-training/{id}", get(show_live_training))
         .route("/live-training/{id}/complete-set", post(complete_set))
         .route("/live-training/{id}/finish", post(finish_training))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{TestApp, run_sql, seed_training};
+
+    async fn app(pool: &SqlitePool) -> TestApp {
+        seed_training(pool).await;
+        TestApp::logged_in_as(router(), pool, "u").await
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn comma_point_zero_and_empty_weight_are_stored(pool: SqlitePool) {
+        let app = app(&pool).await;
+        for weight in ["7,5", "7.5", "0", ""] {
+            let form = format!("exercise_id=e&weight={weight}&reps=8&notes=");
+            assert_eq!(app.post("/live-training/a/complete-set", &form).await.status, 200);
+        }
+        let weights: Vec<Option<f32>> = sqlx::query_scalar("SELECT weight FROM completed_sets ORDER BY set_number")
+            .fetch_all(&pool).await.unwrap();
+        assert_eq!(weights, [Some(7.5), Some(7.5), None, None]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn suggestion_comes_from_the_last_training(pool: SqlitePool) {
+        let app = app(&pool).await;
+        run_sql(&pool, &[
+            "UPDATE users SET available_weights = '10 12.5 15 17.5' WHERE id = 'u'",
+            "INSERT INTO completed_workouts VALUES ('old', 'u', 'w', '', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-337 days'), 40, 2, 0, NULL, '')",
+            "INSERT INTO completed_sets VALUES ('s1', 'old', 'e', 1, 17.5, 12, NULL, '2026-01-20T10:00:00Z', '')",
+            "INSERT INTO completed_sets VALUES ('s2', 'old', 'e', 2, 17.5, 10, NULL, '2026-01-20T10:05:00Z', '')",
+        ]).await;
+        let page = app.get("/live-training/a").await.body;
+        assert!(page.contains("vor 337 Tagen: 17,5 kg × 12 · 17,5 kg × 10"), "{page}");
+        assert!(page.contains("2 Sätze: 12,5 kg × 8"));
+        assert!(page.contains(r#"value="12.5""#));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn first_set_is_no_record_and_a_better_one_is_shown_once(pool: SqlitePool) {
+        let app = app(&pool).await;
+        app.post("/live-training/a/complete-set", "exercise_id=e&weight=10&reps=8").await;
+        assert!(!app.get("/live-training/a").await.body.contains("Neuer PR"));
+        app.post("/live-training/a/complete-set", "exercise_id=e&weight=10&reps=9").await;
+        assert!(app.get("/live-training/a").await.body.contains("8 → 9 Wdh. mit 10 kg"));
+        assert!(!app.get("/live-training/a").await.body.contains("Neuer PR"));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn last_used_weight_is_prefilled(pool: SqlitePool) {
+        let app = app(&pool).await;
+        assert!(app.get("/live-training/a").await.body.contains(r#"value="10""#));
+        app.post("/live-training/a/complete-set", "exercise_id=e&weight=12,5&reps=8").await;
+        assert!(app.get("/live-training/a").await.body.contains(r#"value="12.5""#));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn long_holds_are_allowed_only_for_timed_exercises(pool: SqlitePool) {
+        let app = app(&pool).await;
+        assert_eq!(app.post("/live-training/a/complete-set", "exercise_id=p&reps=150").await.status, 200);
+        assert_eq!(app.post("/live-training/a/complete-set", "exercise_id=e&reps=150").await.status, 400);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn failed_finish_keeps_the_training_open(pool: SqlitePool) {
+        let app = app(&pool).await;
+        // Der zweite Schritt scheitert: das Training darf nicht doppelt existieren.
+        run_sql(&pool, &["CREATE TRIGGER no_delete BEFORE DELETE ON active_workouts BEGIN SELECT RAISE(ABORT, 'test'); END"]).await;
+        assert_eq!(app.post("/live-training/a/finish", "notes=").await.status, 500);
+
+        let completed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM completed_workouts")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(completed, 0);
+    }
 }

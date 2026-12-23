@@ -155,6 +155,12 @@
               </div>
             </div>
             
+            {% match exercise.target_display() %}
+              {% when Some with (target) %}
+                <p class="wo-label">Target {{ target }}</p>
+              {% when None %}
+            {% endmatch %}
+
             <!-- Notes if any -->
             {% match exercise.notes %}
               {% when Some with (notes) %}
@@ -172,11 +178,36 @@
               </p>
             </details>
           </div>
+
+          <button class="wo-btn wo-btn-inline wo-fs-meta wo-ml-s3"
+                  aria-label="Edit {{ exercise.exercise_name }}"
+                  onclick="document.getElementById('edit-{{ exercise.id }}').showModal()">Edit</button>
+
+          <dialog id="edit-{{ exercise.id }}" class="wo-sheet">
+            <div class="wo-flex-between wo-mb-s4">
+              <h2 class="wo-title">{{ exercise.exercise_name }}</h2>
+              <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Close"
+                      onclick="this.closest('dialog').close()">&times;</button>
+            </div>
+            <form hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}" hx-swap="none">
+              {% let f_sets = exercise.target_sets.to_string() %}
+              {% let f_weight = exercise.weight_input() %}
+              {% let f_min = exercise.rep_min_input() %}
+              {% let f_max = exercise.rep_max_input() %}
+              {% let f_notes = exercise.notes.as_deref().unwrap_or_default() %}
+              {% include "workouts/target_fields.html" %}
+              <button type="submit" class="wo-btn wo-btn-primary wo-mb-s3">Save</button>
+            </form>
+            <div class="is-flex is-gap-2">
+              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move"
+                      hx-vals='{"direction":"up"}' hx-swap="none">Move up</button>
+              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move"
+                      hx-vals='{"direction":"down"}' hx-swap="none">Move down</button>
+              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/delete"
+                      hx-confirm="Remove {{ exercise.exercise_name }} from this plan?" hx-swap="none">Remove</button>
+            </div>
+          </dialog>
           
-          <!-- Actions -->
-          <div class="wo-ml-s3">
-            <button class="wo-btn wo-btn-inline wo-fs-meta">Edit</button>
-          </div>
         </div>
         {% endfor %}
       </div>
@@ -210,46 +241,9 @@
           </div>
         </div>
         
-        <div>
-          <div class="field">
-            <label class="wo-label wo-block wo-mb-s2">
-              Sets
-            </label>
-            <input type="number" 
-                   name="target_sets" 
-                   value="3" 
-                   min="1" 
-                   max="50"
-                   required
-                   class="wo-input wo-input--num">
-          </div>
-        </div>
-        
-        <div>
-          <div class="field">
-            <label class="wo-label wo-block wo-mb-s2">
-              Weight (kg)
-            </label>
-            <input type="number" 
-                   name="target_weight" 
-                   step="0.5"
-                   min="0"
-                   placeholder="Optional"
-                   class="wo-input wo-input--num">
-          </div>
-        </div>
       </div>
-      
-      <div class="field wo-mb-s4">
-        <label class="wo-label wo-block wo-mb-s2">
-          Notes
-        </label>
-        <input type="text" 
-               name="notes"
-               placeholder="e.g. To failure, Drop set, etc."
-               class="wo-input">
-      </div>
-      
+      {% let f_sets = "3" %}{% let f_weight = "" %}{% let f_min = "" %}{% let f_max = "" %}{% let f_notes = "" %}
+      {% include "workouts/target_fields.html" %}
       <button type="submit"
               class="wo-btn wo-btn-primary">
         Add to Workout

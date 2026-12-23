@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::handlers::history::CompletedWorkoutWithName;
-use crate::models::{ActiveWorkout, User};
+use crate::models::{ActiveWorkout, User, user::parse_weights};
 use askama::Template;
 use axum::{
     Form, Router,
@@ -108,6 +108,31 @@ pub async fn create_user(
         users: users.clone(),
     };
     Ok(Html(template.render()?).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WeightsForm {
+    pub weights: String,
+}
+
+/// Die Gewichte speichern, die der angemeldete Nutzer zur Verfügung hat.
+pub async fn update_weights(
+    State(database_pool): State<SqlitePool>,
+    session: Session,
+    Form(form): Form<WeightsForm>,
+) -> Result<impl IntoResponse, AppError> {
+    let user = get_current_user(&session, &database_pool).await?.ok_or(AppError::Unauthorized)?;
+    let weights = parse_weights(&form.weights).map_err(AppError::BadRequest)?;
+    let stored = (!weights.is_empty())
+        .then(|| weights.iter().map(f32::to_string).collect::<Vec<_>>().join(" "));
+
+    sqlx::query!("UPDATE users SET available_weights = ? WHERE id = ?", stored, user.id)
+        .execute(&database_pool)
+        .await?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert("HX-Redirect", HeaderValue::from_static("/users"));
+    Ok((headers, Html("Saved")).into_response())
 }
 
 pub async fn select_user(
@@ -266,7 +291,23 @@ pub fn router() -> Router<SqlitePool> {
     Router::new()
         .route("/users", get(list_users))
         .route("/users", post(create_user))
+        .route("/users/weights", post(update_weights))
         .route("/users/{id}/select", post(select_user))
         .route("/dashboard", get(dashboard))
         .route("/logout", post(logout))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{TestApp, seed_training};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn weights_are_saved_sorted_and_shown(pool: SqlitePool) {
+        seed_training(&pool).await;
+        let app = TestApp::logged_in_as(router(), &pool, "u").await;
+        assert_eq!(app.post("/users/weights", "weights=10+2+7,5").await.status, 200);
+        assert!(app.get("/users").await.body.contains(r#"value="2 7.5 10""#));
+        assert_eq!(app.post("/users/weights", "weights=viele").await.status, 400);
+    }
 }

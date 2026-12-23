@@ -31,42 +31,26 @@
     {% endmatch %}
   </div>
 
-  <!-- PR Notifications -->
-  {% match pr_notifications %}
-    {% when Some with (prs) %}
-      <div id="pr-banner" class="wo-alert wo-mb-s4 wo-alert--pr">
-        <div class="is-flex is-align-items-start is-gap-3">
-          <div class="is-flex-grow-1">
-            <h3 class="wo-title wo-fs-body wo-color-pr wo-mb-s2">New Personal Record!</h3>
-            <div>
-              {% for pr in prs %}
-                <div class="wo-meta wo-mb-s1">
-                  
-                  <span>{{ pr }}</span>
-                </div>
-              {% endfor %}
-            </div>
-          </div>
-          <button onclick="document.getElementById('pr-banner').remove()" class="wo-color-text-dim wo-no-underline wo-fs-title wo-cursor-pointer" aria-label="Dismiss">×</button>
-        </div>
-      </div>
-    {% when None %}
-  {% endmatch %}
+  {% if let Some(record) = personal_record %}
+    <div class="wo-alert wo-mb-s4 wo-alert--pr" role="status">
+      <h2 class="wo-title wo-fs-body wo-color-pr">Neuer PR</h2>
+      <p class="wo-meta">{{ record }}</p>
+    </div>
+  {% endif %}
+  {% if let Some(hint) = too_heavy_hint %}
+    <div class="wo-alert wo-mb-s4 wo-alert--text" role="status">
+      <p class="wo-meta">{{ hint }}</p>
+    </div>
+  {% endif %}
 
-  <!-- Overload Suggestions -->
-  {% match overload_suggestion %}
-    {% when Some with (suggestion) %}
-      <div id="overload-banner" class="wo-alert wo-mb-s4 wo-alert--text">
-        <div class="is-flex is-align-items-start is-gap-3">
-          <div class="is-flex-grow-1">
-            <h3 class="wo-title wo-fs-body wo-color-text-bold wo-mb-s2">Trainingstipp</h3>
-            <p class="wo-meta">{{ suggestion }}</p>
-          </div>
-          <button onclick="document.getElementById('overload-banner').remove()" class="wo-color-text-dim wo-no-underline wo-fs-title wo-cursor-pointer" aria-label="Dismiss">×</button>
-        </div>
-      </div>
-    {% when None %}
-  {% endmatch %}
+  {% if let Some(next) = next_set %}
+    <div class="wo-section">
+      <div class="wo-label">Vorschlag</div>
+      <p class="wo-title">{{ next.suggestion }}</p>
+      <p class="wo-meta">{{ next.reason }}</p>
+      {% if let Some(last) = next.last_time %}<p class="wo-label wo-mt-s2">Letztes Mal {{ last }}</p>{% endif %}
+    </div>
+  {% endif %}
 
   {% match active_workout_view.current_exercise %}
     {% when Some with (exercise) %}
@@ -137,9 +121,9 @@
                     <div class="wo-meta">
                       {% match set.weight %}
                         {% when Some with (weight) %}
-                          {{ weight }}kg × {{ set.reps }}
+                          {{ weight }}kg × {{ set.reps }}{% if exercise.is_timed() %} s{% endif %}
                         {% when None %}
-                          Bodyweight × {{ set.reps }}
+                          Bodyweight × {{ set.reps }}{% if exercise.is_timed() %} s{% endif %}
                       {% endmatch %}
                     </div>
                     {% match set.notes %}
@@ -148,9 +132,6 @@
                       {% when None %}
                     {% endmatch %}
                   </div>
-                </div>
-                <div class="wo-label">
-                  {{ active_workout_view.active_workout.duration_display() }} ago
                 </div>
               </div>
             {% endfor %}
@@ -176,8 +157,7 @@
       <form id="set-form"
             hx-post="/live-training/{{ active_workout_view.active_workout.id }}/complete-set"
             hx-swap="none"
-           
-            onsubmit="handleWeightField(event)">
+>
 
         <input type="hidden" name="exercise_id" value="{{ exercise.exercise_id }}">
 
@@ -190,8 +170,8 @@
               <input type="text"
                      name="weight"
                      inputmode="decimal"
-                     pattern="[0-9]*\.?[0-9]*"
-                     {% match exercise.target_weight %}
+                     pattern="[0-9]*[.,]?[0-9]*"
+                     {% match weight_prefill %}
                        {% when Some with (weight) %}
                          value="{{ weight }}"
                          placeholder="{{ weight }}kg"
@@ -205,7 +185,7 @@
           <div>
             <div class="field">
               <label class="wo-label wo-block wo-mb-s2">
-                Reps
+                {% if exercise.is_timed() %}Seconds{% else %}Reps{% endif %}{% if let Some(target) = exercise.target_display() %} · target {{ target }}{% endif %}
               </label>
               <input type="number"
                      name="reps"
@@ -237,13 +217,6 @@
       </form>
 
       <script>
-        function handleWeightField(event) {
-          const weightInput = document.querySelector('input[name="weight"]');
-          if (weightInput && weightInput.value.trim() === '') {
-            weightInput.removeAttribute('name');
-          }
-        }
-
         let timerInterval = null;
         let remainingSeconds = 0;
         const DEFAULT_REST_TIME = 90;
@@ -328,9 +301,6 @@
           </button>
         </form>
         
-        <button class="wo-btn wo-p-s2 wo-fs-body wo-mt-s2">
-          View Summary
-        </button>
       </div>
   {% endmatch %}
 

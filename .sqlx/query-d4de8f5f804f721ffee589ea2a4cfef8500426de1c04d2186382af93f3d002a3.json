@@ -17,6 +17,11 @@
         "name": "created_at",
         "ordinal": 2,
         "type_info": "Text"
+      },
+      {
+        "name": "available_weights",
+        "ordinal": 3,
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -25,7 +30,8 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
   "hash": "d4de8f5f804f721ffee589ea2a4cfef8500426de1c04d2186382af93f3d002a3"

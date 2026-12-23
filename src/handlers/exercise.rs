@@ -16,6 +16,8 @@ pub struct CreateExerciseForm {
     pub name: String,
     pub instructions: String,
     pub video_url: Option<String>,
+    /// Checkbox: angekreuzt heißt, die Übung zählt Sekunden.
+    pub timed: Option<String>,
 }
 
 #[derive(Template)]
@@ -74,7 +76,7 @@ pub async fn list_exercises(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
-    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at FROM exercises ORDER BY name")
+    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name")
         .fetch_all(&database_pool)
         .await?;
 
@@ -105,20 +107,24 @@ pub async fn create_exercise(
 
     // Normalize empty string to None for video_url
     let video_url = form_data.video_url.filter(|url| !url.trim().is_empty());
-    let new_exercise = Exercise::new(name, instructions, video_url);
+    let mut new_exercise = Exercise::new(name, instructions, video_url);
+    if form_data.timed.is_some() {
+        new_exercise.measure = "seconds".to_string();
+    }
 
     sqlx::query!(
-        "INSERT INTO exercises (id, name, instructions, video_url, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO exercises (id, name, instructions, video_url, created_at, measure) VALUES (?, ?, ?, ?, ?, ?)",
         new_exercise.id,
         new_exercise.name,
         new_exercise.instructions,
         new_exercise.video_url,
-        new_exercise.created_at
+        new_exercise.created_at,
+        new_exercise.measure
     )
     .execute(&database_pool)
     .await?;
 
-    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at FROM exercises ORDER BY name")
+    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name")
         .fetch_all(&database_pool)
         .await?;
 
@@ -136,7 +142,7 @@ pub async fn show_exercise_progression(
     // Get the exercise
     let exercise = sqlx::query_as!(
         Exercise,
-        "SELECT id, name, instructions, video_url, created_at FROM exercises WHERE id = ?",
+        "SELECT id, name, instructions, video_url, created_at, measure FROM exercises WHERE id = ?",
         exercise_id
     )
     .fetch_optional(&database_pool)

@@ -9,6 +9,8 @@ pub struct Exercise {
     pub instructions: String,
     pub video_url: Option<String>,
     pub created_at: String,
+    /// "reps" oder "seconds" — was in `completed_sets.reps` steht.
+    pub measure: String,
 }
 
 impl Exercise {
@@ -19,6 +21,7 @@ impl Exercise {
             instructions,
             video_url,
             created_at: chrono::Utc::now().to_rfc3339(),
+            measure: "reps".to_string(),
         }
     }
 }

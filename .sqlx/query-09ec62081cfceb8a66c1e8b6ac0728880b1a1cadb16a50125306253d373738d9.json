@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO workout_exercises (id, workout_id, exercise_id, position, target_sets, target_weight, rep_min, rep_max, notes, created_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "09ec62081cfceb8a66c1e8b6ac0728880b1a1cadb16a50125306253d373738d9"
+}

@@ -25,6 +25,13 @@
        verschwunden ist. -->
   {% match current_user %}
     {% when Some with (user) %}
+      <form hx-post="/users/weights" hx-swap="none" class="wo-section">
+        <label for="weights" class="wo-label wo-block wo-mb-s2">Available weights (kg), separated by spaces</label>
+        <input type="text" id="weights" name="weights" class="wo-input wo-mb-s3"
+               placeholder="2 3 5 7.5 10"
+               value="{{ user.available_weights.as_deref().unwrap_or_default() }}">
+        <button type="submit" class="wo-btn">Save weights</button>
+      </form>
       <form hx-post="/logout" hx-swap="outerHTML" hx-target="body">
         <button type="submit" class="wo-btn">Sign out {{ user.name }}</button>
       </form>
