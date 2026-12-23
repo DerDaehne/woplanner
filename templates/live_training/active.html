@@ -16,7 +16,7 @@
 
   {% if let Some(rest) = rest %}
   <div class="wo-rest" id="rest" data-left="{{ rest.seconds_left }}" data-set="{{ rest.set_id }}" hidden>
-    <span><span class="rk-kicker">pause</span><br><span class="rk-hero" role="timer">0:00</span></span>
+    <span><span class="rk-kicker" id="rest-label">pause</span><br><span class="rk-hero" role="timer">0:00</span></span>
     <span class="rk-actions"><button class="rk-btn" type="button" id="rest-more">+30 s</button><button class="rk-btn rk-btn--quiet" type="button" id="rest-skip">überspringen</button></span>
   </div>
   {% endif %}
@@ -140,20 +140,23 @@
   let end = known.set === box.dataset.set ? known.end : Date.now() + box.dataset.left * 1000;
   save();
   let running = end > Date.now();
-  let shown = '';
   function tick() {
     const left = Math.ceil((end - Date.now()) / 1000);
-    box.hidden = left <= 0;
+    // Nach Ablauf bleibt der Block stehen, sonst rutscht das Formular unter dem Finger weg.
+    if (left > 0) box.hidden = false;
     if (left > 0) {
       const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      if (shown !== text) { shown = text; Rekta.roll(face, text); }
+      // Kein Rekta.roll(): in Safari ändert es die Zeilenhöhe und schiebt jede Sekunde die Seite.
+      if (face.textContent !== text) face.textContent = text;
     } else if (running) {
       running = false;
+      face.textContent = '0:00';
+      document.getElementById('rest-label').textContent = 'pause vorbei';
       if (left > -3) navigator.vibrate?.([200, 100, 200]);
     }
   }
-  document.getElementById('rest-more').addEventListener('click', () => { end += 30000; save(); tick(); });
-  document.getElementById('rest-skip').addEventListener('click', () => { end = 0; running = false; save(); tick(); });
+  document.getElementById('rest-more').addEventListener('click', () => { end = Math.max(end, Date.now()) + 30000; running = true; document.getElementById('rest-label').textContent = 'pause'; save(); tick(); });
+  document.getElementById('rest-skip').addEventListener('click', () => { end = 0; running = false; save(); box.hidden = true; });
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 250);
   tick();

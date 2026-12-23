@@ -28,18 +28,29 @@ function changed(form) {
 }
 
 // Solange eine Anfrage läuft, nimmt der Knopf keinen zweiten Druck an. Führt die
-// Antwort auf eine andere Seite, bleibt er gesperrt, bis sie da ist.
+// Antwort auf eine andere Seite, bleibt er gesperrt, bis sie da ist: gespeichert
+// ist dann schon, ein zweiter Druck trüge doppelt ein.
 document.addEventListener('htmx:beforeRequest', (e) => {
   const { elt, xhr, requestConfig } = e.detail;
   const button = elt.matches('form') ? requestConfig.triggeringEvent?.submitter : elt;
   if (!button?.matches('.rk-btn:not(.rk-btn--icon)')) return;
   Rekta.pending(button, new Promise((done) => {
     xhr.addEventListener('loadend', () => {
-      if (xhr.status < 400 && xhr.getResponseHeader('HX-Redirect')) addEventListener('pagehide', done, { once: true });
-      else done();
+      const next = xhr.status < 400 && xhr.getResponseHeader('HX-Redirect');
+      if (!next) { done(); return; }
+      const retry = setInterval(() => openAgain(next), 5000);
+      addEventListener('pagehide', () => { clearInterval(retry); done(); }, { once: true });
     });
   }));
 });
+
+// Die nächste Seite kam nicht an, etwa im Funkloch: warten, bis der Server antwortet.
+async function openAgain(address) {
+  toasts.show('Gespeichert. Warte auf Verbindung …', { key: 'offline' });
+  try {
+    if ((await fetch('/health', { cache: 'no-store' })).ok) location.assign(address);
+  } catch { /* nächster Versuch in fünf Sekunden */ }
+}
 
 // Sätze im Training: wegwischen oder Entf, danach „rückgängig“ auf der neuen Seite.
 const sets = document.getElementById('sets');

@@ -43,6 +43,8 @@ async fn health_check() -> Json<Value> {
 
 #[tokio::main]
 async fn main() {
+    tracing_subscriber::fmt::init();
+
     // initialize main user store
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:./.sqlite".to_string());

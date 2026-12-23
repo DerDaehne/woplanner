@@ -57,9 +57,13 @@ impl IntoResponse for AppError {
 /// HTMX bekommt den Fehlersatz als Text, ein Seitenaufruf eine ganze Seite.
 /// Ohne Anmeldung geht es zur Profilwahl.
 pub async fn error_pages(request: Request, next: Next) -> Response {
+    let line = format!("{} {}", request.method(), request.uri().path());
     let from_htmx = request.headers().contains_key("HX-Request");
     let response = next.run(request).await;
     let status = response.status();
+    if !line.contains(" /static/") && !line.ends_with(" /health") {
+        tracing::info!("{} {line}", status.as_u16());
+    }
     let Some(UserMessage(message)) = response.extensions().get().cloned() else { return response };
     if from_htmx {
         return response;
