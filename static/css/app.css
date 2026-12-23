@@ -1,0 +1,40 @@
+/* Was WOPlanner zu Rekta ergänzt. Farben, Größen und Abstände nur aus --rk-*. */
+.wo-app { margin: 0; min-height: 100dvh; padding-bottom: calc(var(--rk-appbar-height) + env(safe-area-inset-bottom)); }
+.wo-page { max-width: 40rem; padding-inline: var(--rk-space-m); }
+@media (min-width: 760px) { .wo-page { padding-inline: var(--rk-space-xl); } }
+
+/* Zeilen, die als Ganzes führen: der Link füllt die Zeile */
+.wo-links > li { padding: 0; }
+.wo-links > li > :is(a, button) {
+  display: flex; flex: 1; min-width: 0; justify-content: space-between; align-items: center; gap: var(--rk-space-m);
+  min-height: var(--rk-touch-target); padding: var(--rk-space-s) 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.wo-links > li > :is(a, button) > :first-child { min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) { .wo-links > li > :is(a, button):hover { background: var(--rk-hover); } }
+.wo-links [aria-current] b { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Zeile mit Text und Knopf am Ende */
+.wo-entry { flex-wrap: nowrap !important; align-items: center !important; }
+.wo-entry > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wo-links .rk-facts, .wo-entry .rk-facts { display: block; font-weight: var(--rk-font-weight-regular); }
+
+.wo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rk-space-m); align-items: end; }
+.wo-fields .rk-input { width: 100%; min-width: 0; }
+.wo-fields .rk-stepper > .rk-input { flex: 1; width: 3em; }
+.wo-form > * + * { margin-top: var(--rk-space-m); }
+.wo-form .rk-input { width: 100%; }
+.wo-form .rk-stepper { display: flex; }
+.wo-text { white-space: pre-line; }
+
+/* Pause zwischen zwei Sätzen */
+.wo-rest { display: flex; align-items: center; justify-content: space-between; gap: var(--rk-space-m); }
+.wo-rest-time { font-size: var(--rk-font-size-title); font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1; }
+
+.wo-video { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: var(--rk-space-s); border: 0; }
+.wo-page summary { min-height: var(--rk-touch-target); display: flex; align-items: center; cursor: pointer; font-weight: var(--rk-font-weight-semibold); }
+.wo-page summary::before { content: '+'; width: 1.2em; }
+.wo-page details[open] > summary::before { content: '−'; }
+
+/* Schmale Telefone: neben fünf Orten bleibt für "zurück" nur der Pfeil. */
+@media (max-width: 389px) { .rk-ab-back > span { display: none; } }

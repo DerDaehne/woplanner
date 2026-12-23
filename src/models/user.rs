@@ -9,6 +9,8 @@ pub struct User {
     pub created_at: String,
     /// Verfügbare Gewichte in kg, durch Leerzeichen getrennt.
     pub available_weights: Option<String>,
+    /// Pause zwischen zwei Sätzen, 0 schaltet die Uhr ab.
+    pub rest_seconds: i64,
 }
 
 /// Gewichtsliste aus einem Textfeld: durch Leerzeichen getrennt, Komma oder
@@ -22,7 +24,7 @@ pub fn parse_weights(raw: &str) -> Result<Vec<f32>, String> {
         }
         match crate::models::active_workout::parse_weight(part)? {
             Some(weight) if weight > 0.0 && weight <= 1000.0 => weights.push(weight),
-            _ => return Err(format!("'{part}' must be between 0 and 1000 kg")),
+            _ => return Err(format!("„{part}“ liegt nicht zwischen 0 und 1000 kg.")),
         }
     }
     weights.sort_by(f32::total_cmp);
@@ -35,12 +37,17 @@ impl User {
         parse_weights(self.available_weights.as_deref().unwrap_or_default()).unwrap_or_default()
     }
 
+    pub fn weights_input(&self) -> String {
+        self.weights().into_iter().map(crate::training::kg).collect::<Vec<_>>().join(" ")
+    }
+
     pub fn new(name: String) -> Self {
         Self {
             id: Uuid::new_v4().to_string(),
             name,
             created_at: chrono::Utc::now().to_rfc3339(),
             available_weights: None,
+            rest_seconds: 90,
         }
     }
 }

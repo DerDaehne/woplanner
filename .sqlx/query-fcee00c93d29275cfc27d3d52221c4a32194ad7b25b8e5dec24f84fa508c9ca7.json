@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id as \"id!\", name as \"name!\", last as \"last_completed: String\" FROM (\n             SELECT w.id, w.name, w.schedule_type, w.schedule_day,\n                    (SELECT MAX(completed_at) FROM completed_workouts WHERE workout_id = w.id) as last\n             FROM workouts w WHERE w.user_id = ? AND COALESCE(w.is_active, 1) = 1\n           )\n           WHERE schedule_type = 'rotation'\n              OR (schedule_type = 'weekly' AND schedule_day = ? AND COALESCE(last, '') < ?)\n           ORDER BY schedule_type = 'weekly' DESC, last, name LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "last_completed: String",
+        "ordinal": 2,
+        "type_info": "Null"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "fcee00c93d29275cfc27d3d52221c4a32194ad7b25b8e5dec24f84fa508c9ca7"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT completed_at, total_volume_kg as \"volume: f32\" FROM completed_workouts WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "completed_at",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "volume: f32",
+        "ordinal": 1,
+        "type_info": "Float"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3c4e827e414cb2e8d9c7945a47bb943dcc0fdb0d00a07ed5eeb3639f2c1b9f02"
+}

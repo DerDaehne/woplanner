@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cs.workout_exercise_id, e.measure FROM completed_sets cs\n           JOIN exercises e ON e.id = cs.exercise_id\n           WHERE cs.id = ? AND cs.active_workout_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "workout_exercise_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "measure",
+        "ordinal": 1,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "812dc0cd641d11d29cb7954964f22dbf26350950399d7bdc21c0792711611f87"
+}

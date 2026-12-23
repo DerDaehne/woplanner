@@ -1,43 +1,16 @@
 {% extends "base.html" %}
-
-{% block title %}Training History - WOPlanner{% endblock %}
-
+{% block title %}Verlauf - WOPlanner{% endblock %}
+{% block place %}<h1 class="rk-place-name">verlauf</h1>{% endblock %}
 {% block content %}
-<div>
-  <h1 class="wo-title wo-mb-s4">History</h1>
-
-  {% if workouts.len() == 0 %}
-    <div class="wo-section wo-empty">
-      <h2 class="wo-title wo-mb-s2">No Training History Yet</h2>
-      <p class="wo-label wo-mb-s4">Complete your first workout to see it here!</p>
-      <a href="/workouts" class="wo-btn wo-btn-primary">
-        Start Training
-      </a>
-    </div>
+<section class="rk-sec">
+  {% if workouts.is_empty() %}
+  <div class="rk-empty">
+    <p>Noch kein Training abgeschlossen.</p>
+    <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/workouts">plan wählen</a></p>
+  </div>
   {% else %}
-    <div>
-      {% for workout in workouts %}
-        <a href="/history/{{ workout.id }}" class="wo-row">
-          <div class="wo-row__main">
-            <div class="wo-color-text-bold wo-fs-body wo-truncate">
-              {{ workout.workout_name }}
-            </div>
-            <div class="wo-label">
-              {{ workout.completed_date_display() }}
-              &middot; {{ workout.total_sets }} sets
-              &middot; {{ workout.total_volume_kg as i32 }}kg
-            </div>
-          </div>
-          <svg class="wo-icon wo-row__value" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-        </a>
-      {% endfor %}
-    </div>
-
-    {% if workouts.len() == 50 %}
-      <div class="has-text-centered wo-mt-s4">
-        <p class="wo-label">Showing last 50 workouts</p>
-      </div>
-    {% endif %}
+  {% include "history/rows.html" %}
+  {% if workouts.len() == 50 %}<p class="rk-facts">Die letzten 50 Trainings.</p>{% endif %}
   {% endif %}
-</div>
+</section>
 {% endblock %}

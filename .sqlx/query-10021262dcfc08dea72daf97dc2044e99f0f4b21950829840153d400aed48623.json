@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cs.id, cs.weight as \"weight: f32\", cs.reps as \"reps: i32\", e.measure, cs.notes\n           FROM completed_sets cs JOIN exercises e ON e.id = cs.exercise_id\n           WHERE cs.active_workout_id = ? AND cs.workout_exercise_id = ?\n           ORDER BY cs.set_number",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "weight: f32",
+        "ordinal": 1,
+        "type_info": "Float"
+      },
+      {
+        "name": "reps: i32",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "measure",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "notes",
+        "ordinal": 4,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "10021262dcfc08dea72daf97dc2044e99f0f4b21950829840153d400aed48623"
+}

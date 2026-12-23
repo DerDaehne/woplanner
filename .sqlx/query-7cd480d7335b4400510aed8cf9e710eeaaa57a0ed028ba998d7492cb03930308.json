@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM completed_sets WHERE active_workout_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "7cd480d7335b4400510aed8cf9e710eeaaa57a0ed028ba998d7492cb03930308"
+}

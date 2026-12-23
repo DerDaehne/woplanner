@@ -1,16 +1,23 @@
 {
   "name": "WOPlanner - Workout Tracker",
   "short_name": "WOPlanner",
-  "description": "Track your workouts and build strength progressively",
+  "description": "Krafttraining planen, eintragen und steigern",
   "start_url": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#1b1916",
+  "theme_color": "#1b1916",
   "orientation": "portrait-primary",
   "scope": "/",
-  "lang": "en",
-  "categories": ["health", "fitness", "productivity"],
+  "lang": "de",
+  "categories": [
+    "health",
+    "fitness",
+    "productivity"
+  ],
   "prefer_related_applications": false,
   "icons": [
     {
@@ -40,9 +47,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Start Training",
-      "short_name": "Train",
-      "description": "Begin a new workout session",
+      "name": "Training starten",
+      "short_name": "Training",
+      "description": "Plan wählen und loslegen",
       "url": "/workouts",
       "icons": [
         {

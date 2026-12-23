@@ -1,0 +1,116 @@
+//! Verlauf einer Übung: ein Wert je Training, lange Pausen als Lücke.
+
+use crate::training::{PastSet, estimated_max, kg};
+use chrono::NaiveDate;
+use serde::Serialize;
+
+/// Ab so vielen Tagen steht die Pause als eigene Lücke im Diagramm.
+const GAP_DAYS: i64 = 28;
+
+pub struct TrainingDay {
+    pub day: NaiveDate,
+    pub sets: Vec<PastSet>,
+}
+
+#[derive(Serialize)]
+pub struct Facet {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub explanation: &'static str,
+    pub unit: &'static str,
+    /// Bestwert mit Datum, fertig für die Anzeige.
+    pub best: String,
+    /// Ein Wert je Beschriftung, `None` für Pausen und Trainings ohne Wert.
+    pub values: Vec<Option<f32>>,
+}
+
+#[derive(Serialize)]
+pub struct Progression {
+    pub labels: Vec<String>,
+    pub facets: Vec<Facet>,
+}
+
+fn best_estimate(sets: &[PastSet]) -> Option<f32> {
+    sets.iter().filter_map(|s| estimated_max(*s)).max_by(f32::total_cmp).map(|v| (v * 10.0).round() / 10.0)
+}
+
+fn heaviest(sets: &[PastSet]) -> Option<f32> {
+    sets.iter().filter_map(|s| s.weight).max_by(f32::total_cmp)
+}
+
+fn volume(sets: &[PastSet]) -> Option<f32> {
+    Some(sets.iter().filter_map(|s| Some(s.weight? * s.reps as f32)).sum()).filter(|v| *v > 0.0)
+}
+
+fn most_reps(sets: &[PastSet]) -> Option<f32> {
+    sets.iter().map(|s| s.reps as f32).max_by(f32::total_cmp)
+}
+
+pub fn progression(trainings: &[TrainingDay], timed: bool) -> Progression {
+    // Jeder Platz ist ein Training oder eine Pause.
+    let mut labels = Vec::new();
+    let mut slots: Vec<Option<&TrainingDay>> = Vec::new();
+    for (index, training) in trainings.iter().enumerate() {
+        if index > 0 {
+            let pause = (training.day - trainings[index - 1].day).num_days();
+            if pause >= GAP_DAYS {
+                labels.push(format!("{pause} T. Pause"));
+                slots.push(None);
+            }
+        }
+        labels.push(training.day.format("%d.%m.%y").to_string());
+        slots.push(Some(training));
+    }
+
+    let facet = |key, title, explanation, unit, value: fn(&[PastSet]) -> Option<f32>| {
+        let values: Vec<Option<f32>> = slots.iter().map(|slot| value(&slot.as_ref()?.sets)).collect();
+        let (at, best) = values
+            .iter()
+            .enumerate()
+            .filter_map(|(at, value)| Some((at, (*value)?)))
+            .reduce(|best, next| if next.1 > best.1 { next } else { best })?;
+        let best = format!("{}{unit} am {}", kg(best), slots[at]?.day.format("%d.%m.%Y"));
+        Some(Facet { key, title, explanation, unit, best, values })
+    };
+    let (reps_title, reps_unit) = if timed { ("sekunden", " s") } else { ("wiederholungen", "") };
+    let facets = [
+        facet("kraft", "kraft", "Geschätztes Maximum für eine Wiederholung, bester Satz je Training.", " kg", best_estimate),
+        facet("gewicht", "gewicht", "Schwerstes Gewicht je Training.", " kg", heaviest),
+        facet("volumen", "volumen", "Gewicht mal Wiederholungen, alle Sätze eines Trainings zusammen.", " kg", volume),
+        facet("wiederholungen", reps_title, "Der längste Satz je Training.", reps_unit, most_reps),
+    ];
+    Progression { labels, facets: facets.into_iter().flatten().collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn training(day: &str, sets: &[(Option<f32>, i32)]) -> TrainingDay {
+        let sets = sets.iter().map(|&(weight, reps)| PastSet { weight, reps }).collect();
+        TrainingDay { day: day.parse().unwrap(), sets }
+    }
+
+    #[test]
+    fn one_value_per_training_and_a_gap_for_a_long_pause() {
+        let result = progression(&[
+            training("2026-01-13", &[(Some(10.0), 10), (Some(12.5), 8)]),
+            training("2026-01-20", &[(Some(15.0), 8)]),
+            training("2026-12-23", &[(Some(10.0), 10)]),
+        ], false);
+        assert_eq!(result.labels, ["13.01.26", "20.01.26", "337 T. Pause", "23.12.26"]);
+        let volume = result.facets.iter().find(|f| f.key == "volumen").unwrap();
+        assert_eq!(volume.values, [Some(200.0), Some(120.0), None, Some(100.0)]);
+        let weight = result.facets.iter().find(|f| f.key == "gewicht").unwrap();
+        assert_eq!(weight.best, "15 kg am 20.01.2026");
+    }
+
+    #[test]
+    fn bodyweight_and_holds_only_show_repetitions() {
+        let result = progression(&[training("2026-12-23", &[(None, 30), (None, 45)])], true);
+        assert_eq!(result.facets.len(), 1);
+        assert_eq!(result.facets[0].title, "sekunden");
+        assert_eq!(result.facets[0].best, "45 s am 23.12.2026");
+        assert!(progression(&[], false).facets.is_empty());
+    }
+}

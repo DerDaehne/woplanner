@@ -1,70 +1,66 @@
 {% extends "base.html" %}
-
-{% block title %}Select User - WOPlanner{% endblock %}
-
+{% block title %}Profil - WOPlanner{% endblock %}
+{% block place %}{% if current_user.is_some() %}<h1 class="rk-place-name">profil</h1>{% endif %}{% endblock %}
 {% block content %}
-<div>
+<section class="rk-sec">
+  {% if current_user.is_none() %}<h1 class="rk-title">Wer trainiert?</h1>{% else %}<h2 class="rk-group">wer trainiert</h2>{% endif %}
+  <div id="user-list">{% include "users/user_list_partial.html" %}</div>
+  <p class="rk-actions"><button class="rk-btn" type="button" data-open="sheet-user"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-plus"/></svg>neues profil</button></p>
+</section>
 
-  <div class="wo-section">
-    <div class="wo-flex-between wo-mb-s4">
-      <h1 class="wo-title">Who's Training?</h1>
-      <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Add profile"
-              onclick="document.getElementById('sheet-user').showModal()">
-        <svg class="wo-icon" aria-hidden="true"><use href="#i-plus"/></svg>
-      </button>
+{% if let Some(user) = current_user %}
+<section class="rk-sec">
+  <h2 class="rk-group">training</h2>
+  <form class="wo-form" hx-post="/users/settings" hx-swap="none">
+    <div class="rk-field">
+      <label class="rk-label" for="weights">vorhandene gewichte, kg</label>
+      <input class="rk-input" id="weights" name="weights" aria-describedby="h-weights" value="{{ user.weights_input() }}">
+      <span class="rk-hint" id="h-weights">Mit Leerzeichen getrennt, zum Beispiel 2 3 5 7,5 10. Vorschläge nehmen nur diese.</span>
     </div>
-
-    <!-- Ziel des HTMX-Swaps: enthält NUR die Liste, sonst würde die
-         Überschrift beim Anlegen mit weggetauscht. -->
-    <div id="user-list">
-      {% include "users/user_list_partial.html" %}
+    <div class="rk-field">
+      <label class="rk-label" for="rest">pause zwischen sätzen, sekunden</label>
+      <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="kürzer">−</button><input class="rk-input" type="number" id="rest" name="rest_seconds" min="0" max="600" step="15" value="{{ user.rest_seconds }}"><button type="button" data-rk-step="1" aria-label="länger">+</button></div>
+      <span class="rk-hint">0 schaltet die Pausenuhr ab.</span>
     </div>
-  </div>
-
-  <!-- Einziger Einstieg zum Abmelden, seit der Knopf aus der Kopfzeile
-       verschwunden ist. -->
-  {% match current_user %}
-    {% when Some with (user) %}
-      <form hx-post="/users/weights" hx-swap="none" class="wo-section">
-        <label for="weights" class="wo-label wo-block wo-mb-s2">Available weights (kg), separated by spaces</label>
-        <input type="text" id="weights" name="weights" class="wo-input wo-mb-s3"
-               placeholder="2 3 5 7.5 10"
-               value="{{ user.available_weights.as_deref().unwrap_or_default() }}">
-        <button type="submit" class="wo-btn">Save weights</button>
-      </form>
-      <form hx-post="/logout" hx-swap="outerHTML" hx-target="body">
-        <button type="submit" class="wo-btn">Sign out {{ user.name }}</button>
-      </form>
-    {% when None %}
-  {% endmatch %}
-</div>
-
-<dialog id="sheet-user" class="wo-sheet">
-  <div class="wo-flex-between wo-mb-s4">
-    <h2 class="wo-title">New Profile</h2>
-    <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Close"
-            onclick="this.closest('dialog').close()">&times;</button>
-  </div>
-
-  <form hx-post="/users"
-        hx-target="#user-list"
-        hx-swap="innerHTML"
-        hx-on::after-request="this.reset(); this.closest('dialog').close()">
-    <div class="field wo-mb-s4">
-      <label for="name" class="wo-label wo-block wo-mb-s2">
-        Full Name
-      </label>
-      <input type="text"
-             id="name"
-             name="name"
-             placeholder="Enter your name"
-             required
-             maxlength="100"
-             class="wo-input">
-    </div>
-    <button type="submit" class="wo-btn wo-btn-primary">
-      Create Profile
-    </button>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">speichern</button></p>
   </form>
+</section>
+
+<section class="rk-sec">
+  <h2 class="rk-group">aussehen auf diesem gerät</h2>
+  <div class="rk-field"><span class="rk-label">farbschema</span>
+    <div class="rk-segments" role="radiogroup" aria-label="farbschema" data-pref="theme">
+      <label><input type="radio" name="theme" value="system">system</label><label><input type="radio" name="theme" value="light">hell</label><label><input type="radio" name="theme" value="dark">dunkel</label>
+    </div>
+  </div>
+  <div class="rk-field"><span class="rk-label">grund im dunkeln</span>
+    <div class="rk-segments" role="radiogroup" aria-label="grund im dunkeln" data-pref="ground">
+      <label><input type="radio" name="ground" value="normal">normal</label><label><input type="radio" name="ground" value="black">schwarz</label>
+    </div>
+  </div>
+</section>
+<script>
+  document.querySelectorAll('[data-pref]').forEach(function (group) {
+    var name = group.dataset.pref;
+    group.querySelectorAll('input').forEach(function (input) { input.checked = input.value === Rekta.prefs.get(name); });
+    group.addEventListener('change', function (e) { Rekta.prefs.set(name, e.target.value); });
+  });
+</script>
+
+<section class="rk-sec">
+  <form class="rk-actions" hx-post="/logout" hx-swap="none"><button class="rk-btn rk-btn--quiet">{{ user.name }} abmelden</button></form>
+</section>
+{% endif %}
+
+<dialog class="rk-sheet" id="sheet-user" aria-labelledby="sheet-user-title">
+  <form class="wo-form" hx-post="/users" hx-target="#user-list">
+    <h2 class="rk-group" id="sheet-user-title">Neues Profil</h2>
+    <div class="rk-field">
+      <label class="rk-label" for="name">name</label>
+      <input class="rk-input" id="name" name="name" required maxlength="100" autocomplete="off">
+    </div>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">profil anlegen</button></p>
+  </form>
+  {% include "sheet_close.html" %}
 </dialog>
 {% endblock %}

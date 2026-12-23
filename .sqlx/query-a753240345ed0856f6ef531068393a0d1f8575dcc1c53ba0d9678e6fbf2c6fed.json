@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT workout_exercise_id as \"entry_id!\", COUNT(*) as \"done!: i32\" FROM completed_sets\n           WHERE active_workout_id = ? AND workout_exercise_id IS NOT NULL\n           GROUP BY workout_exercise_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "entry_id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "done!: i32",
+        "ordinal": 1,
+        "type_info": "Null"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "a753240345ed0856f6ef531068393a0d1f8575dcc1c53ba0d9678e6fbf2c6fed"
+}

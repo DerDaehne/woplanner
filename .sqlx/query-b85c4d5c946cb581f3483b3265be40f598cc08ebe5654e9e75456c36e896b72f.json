@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) as \"sets!: i32\", COALESCE(SUM(weight * reps), 0.0) as \"volume!: f32\"\n           FROM completed_sets WHERE active_workout_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sets!: i32",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "volume!: f32",
+        "ordinal": 1,
+        "type_info": "Float"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b85c4d5c946cb581f3483b3265be40f598cc08ebe5654e9e75456c36e896b72f"
+}

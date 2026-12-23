@@ -22,6 +22,11 @@
         "name": "available_weights",
         "ordinal": 3,
         "type_info": "Text"
+      },
+      {
+        "name": "rest_seconds",
+        "ordinal": 4,
+        "type_info": "Integer"
       }
     ],
     "parameters": {
@@ -31,7 +36,8 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
   "hash": "d4de8f5f804f721ffee589ea2a4cfef8500426de1c04d2186382af93f3d002a3"

@@ -161,7 +161,7 @@
             echo "  cargo test           - Run tests"
             echo "  cargo clippy         - Run linter"
             echo "  cargo fmt            - Format code"
-            echo "  npm run assets       - Copy bulma/htmx/chart.js into static/"
+            echo "  npm run assets       - Copy htmx into static/"
             echo ""
             echo "Nix commands:"
             echo "  nix build            - Build production package"

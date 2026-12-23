@@ -19,7 +19,7 @@ A Progressive Web App (PWA) for tracking workouts and monitoring strength progre
 
 ### User Experience
 - **Mobile-First Design** - Optimized for iOS and Android PWA
-- **OLED-Dark-UI** - schwarz, monochrom, ein Akzent
+- **Rekta design** - light and dark by system, optional black ground
 - **Single Exercise Focus** - Guided flow through exercises and sets
 - **Real-time Progress** - See your workout completion percentage
 - **Touch-Friendly** - Large tap targets and smooth animations
@@ -35,7 +35,7 @@ A Progressive Web App (PWA) for tracking workouts and monitoring strength progre
 
 ### Frontend
 - **[HTMX](https://htmx.org/)**
-- **[Bulma](https://bulma.io/)**
+- **[Rekta](https://github.com/derdaehne/rekta-design)**
 - **[Askama](https://github.com/djc/askama)**
 
 ### Infrastructure
@@ -93,7 +93,7 @@ http://localhost:3000
 # auto-restart on code changes
 cargo watch -x run
 
-# run tests (no tests implemented yet!)
+# run tests
 cargo test
 
 # run linter
@@ -125,16 +125,16 @@ PORT=3000
 - [x] workout planning
 - [x] live training tracking
 - [x] basic dashboard
-- [ ] training history (WIP)
+- [x] training history
 
 ### Planned Features
-- [ ] exercise progression charts
+- [x] exercise progression charts
 - [ ] body measurements tracking
-- [ ] rest timer between sets
-- [ ] personal Records (PRs) detection
-- [ ] training streaks & achievements
+- [x] rest timer between sets
+- [x] personal Records (PRs) detection
+- [x] training streaks
 - [ ] workout templates
-- [ ] progressive overload suggestions
+- [x] progressive overload suggestions
 - [ ] full offline support
 - [x] export/import data (Trainingspläne als YAML)
 

@@ -1,254 +1,110 @@
 {% extends "base.html" %}
-
 {% block title %}{{ workout.name }} - WOPlanner{% endblock %}
-
+{% block back %}<a class="rk-ab rk-ab-back" aria-label="zurück" href="/workouts"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-back"/></svg><span>zurück</span></a>{% endblock %}
 {% block content %}
-<div>
-  
-  <!-- Workout Header -->
-  <div class="wo-section">
-    <div>
-      <div>
-        <h1 class="wo-title wo-mb-s2">
-          {{ workout.name }}
-        </h1>
-        {% match workout.description %}
-          {% when Some with (desc) %}
-            <p class="wo-meta">{{ desc }}</p>
-          {% when None %}
-        {% endmatch %}
-      </div>
-      
-      <div class="wo-mt-s2">
-        <div class="is-flex is-flex-wrap-wrap is-gap-2">
-          <!-- Toggle Active Status -->
-          <form hx-post="/workouts/{{ workout.id }}/toggle" hx-swap="none">
-            <button type="submit" class="wo-btn wo-btn-inline">
-              {% if workout.is_active.unwrap_or(true) %}
-                Deactivate
-              {% else %}
-                Activate
-              {% endif %}
-            </button>
-          </form>
+<section class="rk-sec">
+  <h1 class="rk-title">{{ workout.name }}</h1>
+  {% if let Some(description) = workout.description %}<p>{{ description }}</p>{% endif %}
+  {% if !exercises.is_empty() %}
+  <form class="rk-actions" hx-post="/start-training" hx-swap="none">
+    <input type="hidden" name="workout_id" value="{{ workout.id }}">
+    <button class="rk-btn rk-btn--primary">training starten</button>
+  </form>
+  {% endif %}
+</section>
 
-          <!-- Start Training Button -->
-          <form hx-post="/start-training" hx-swap="none">
-            <input type="hidden" name="workout_id" value="{{ workout.id }}">
-            <button type="submit" class="wo-btn wo-btn-primary">
-              Start Training
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Schedule Settings -->
-  <div class="wo-section">
-    <button class="wo-row wo-row--button wo-text-left"
-            onclick="document.getElementById('sheet-schedule').showModal()">
-      <span class="wo-row__main wo-color-text-bold wo-fs-body">Schedule</span>
-      <span class="wo-row__value">
-        {% match workout.schedule_type.as_str() %}
-          {% when "weekly" %}{{ workout.day_name().unwrap_or("Weekly".to_string()) }}
-          {% when "rotation" %}Rotation
-          {% when "disabled" %}Disabled
-          {% when _ %}Manual
-        {% endmatch %}
+<section class="rk-sec">
+  <h2 class="rk-group">übungen</h2>
+  {% if exercises.is_empty() %}
+  <p class="rk-empty">Noch keine Übung im Plan.</p>
+  {% else %}
+  <ol class="rk-rows">
+    {% for exercise in exercises %}
+    <li class="wo-entry">
+      <span><b>{{ exercise.exercise_name }}</b>
+        <span class="rk-facts">{{ exercise.plan_display() }}</span>
+        {% if let Some(notes) = exercise.notes %}<span class="rk-facts">{{ notes }}</span>{% endif %}
       </span>
-      <svg class="wo-icon wo-row__value" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-    </button>
+      <button class="rk-btn rk-btn--icon rk-btn--quiet" type="button" data-open="edit-{{ exercise.id }}" aria-label="{{ exercise.exercise_name }} bearbeiten"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-edit"/></svg></button>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  <p class="rk-actions"><button class="rk-btn" type="button" data-open="sheet-add"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-plus"/></svg>übung hinzufügen</button></p>
+</section>
 
-    <a href="/workouts/{{ workout.id }}/export" class="wo-row">
-      <span class="wo-row__main wo-color-text-bold wo-fs-body">Export as YAML</span>
-      <svg class="wo-icon wo-row__value" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-    </a>
-  </div>
+<section class="rk-sec">
+  <h2 class="rk-group">plan</h2>
+  <ul class="rk-rows wo-links">
+    <li><button type="button" data-open="sheet-schedule"><b>zeitplan</b><span class="rk-meta">{{ workout.schedule_display() }}</span></button></li>
+    <li><a href="/workouts/{{ workout.id }}/export" download><b>als yaml sichern</b><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-download"/></svg></a></li>
+    <li><button type="button" hx-post="/workouts/{{ workout.id }}/toggle" hx-swap="none"><b>{% if workout.is_active.unwrap_or(true) %}stilllegen{% else %}wieder aktivieren{% endif %}</b><span class="rk-meta">{% if workout.is_active.unwrap_or(true) %}aktiv{% else %}stillgelegt{% endif %}</span></button></li>
+  </ul>
+</section>
 
-  <dialog id="sheet-schedule" class="wo-sheet">
-    <div class="wo-flex-between wo-mb-s4">
-      <h2 class="wo-title">Schedule</h2>
-      <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Close"
-              onclick="this.closest('dialog').close()">&times;</button>
+{% for exercise in exercises %}
+<dialog class="rk-sheet" id="edit-{{ exercise.id }}" aria-labelledby="edit-title-{{ exercise.id }}">
+  <form class="wo-form" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}" hx-swap="none">
+    <h2 class="rk-group" id="edit-title-{{ exercise.id }}">{{ exercise.exercise_name }}</h2>
+    {% let f_id = exercise.id.as_str() %}
+    {% let f_sets = exercise.target_sets.to_string() %}
+    {% let f_weight = exercise.weight_input() %}
+    {% let f_min = exercise.rep_min_input() %}
+    {% let f_max = exercise.rep_max_input() %}
+    {% let f_notes = exercise.notes.as_deref().unwrap_or_default() %}
+    {% include "workouts/target_fields.html" %}
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">speichern</button></p>
+  </form>
+  <p class="rk-actions">
+    <button class="rk-btn" type="button" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move" hx-vals='{"direction":"up"}' hx-swap="none"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-up"/></svg>nach oben</button>
+    <button class="rk-btn" type="button" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move" hx-vals='{"direction":"down"}' hx-swap="none"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-down"/></svg>nach unten</button>
+    <button class="rk-btn" type="button" data-status="error" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/delete" hx-confirm="{{ exercise.exercise_name }} aus dem Plan nehmen?" data-confirm-text="Deine Trainings bleiben erhalten." data-confirm-ok="herausnehmen" hx-swap="none">herausnehmen</button>
+  </p>
+  {% include "sheet_close.html" %}
+</dialog>
+{% endfor %}
+
+<dialog class="rk-sheet" id="sheet-schedule" aria-labelledby="sheet-schedule-title">
+  <form class="wo-form" hx-post="/workouts/{{ workout.id }}/schedule" hx-swap="none">
+    <h2 class="rk-group" id="sheet-schedule-title">Zeitplan</h2>
+    <div class="rk-field">
+      <label class="rk-label" for="schedule_type">wann</label>
+      <select class="rk-input" id="schedule_type" name="schedule_type">
+        <option value="manual" {% if workout.schedule_type == "manual" %}selected{% endif %}>frei</option>
+        <option value="rotation" {% if workout.schedule_type == "rotation" %}selected{% endif %}>im wechsel</option>
+        <option value="weekly" {% if workout.schedule_type == "weekly" %}selected{% endif %}>wöchentlich</option>
+        <option value="disabled" {% if workout.schedule_type == "disabled" %}selected{% endif %}>pausiert</option>
+      </select>
+      <span class="rk-hint">Im Wechsel: auf der Startseite steht der Plan, der am längsten her ist.</span>
     </div>
-
-    <form hx-post="/workouts/{{ workout.id }}/schedule"
-          hx-swap="none"
-          hx-on::after-request="this.closest('dialog').close()">
-      <div class="field wo-mb-s4">
-        <label class="wo-label wo-block wo-mb-s2">Repeat</label>
-        <select name="schedule_type" class="wo-input wo-min-h-44px">
-          <option value="manual" {% if workout.schedule_type == "manual" %}selected{% endif %}>Manual</option>
-          <option value="rotation" {% if workout.schedule_type == "rotation" %}selected{% endif %}>In Rotation</option>
-          <option value="weekly" {% if workout.schedule_type == "weekly" %}selected{% endif %}>Weekly</option>
-          <option value="disabled" {% if workout.schedule_type == "disabled" %}selected{% endif %}>Disabled</option>
-        </select>
-      </div>
-
-      <div class="field wo-mb-s4">
-        <label class="wo-label wo-block wo-mb-s2">Day</label>
-        <select name="schedule_day" class="wo-input wo-min-h-44px">
-          <option value="">No specific day</option>
-          <option value="0" {% if workout.schedule_day == Some(0) %}selected{% endif %}>Sunday</option>
-          <option value="1" {% if workout.schedule_day == Some(1) %}selected{% endif %}>Monday</option>
-          <option value="2" {% if workout.schedule_day == Some(2) %}selected{% endif %}>Tuesday</option>
-          <option value="3" {% if workout.schedule_day == Some(3) %}selected{% endif %}>Wednesday</option>
-          <option value="4" {% if workout.schedule_day == Some(4) %}selected{% endif %}>Thursday</option>
-          <option value="5" {% if workout.schedule_day == Some(5) %}selected{% endif %}>Friday</option>
-          <option value="6" {% if workout.schedule_day == Some(6) %}selected{% endif %}>Saturday</option>
-        </select>
-      </div>
-
-      <button type="submit" class="wo-btn wo-btn-primary">
-        Update Schedule
-      </button>
-    </form>
-  </dialog>
-
-  <!-- Exercises in Workout -->
-  <div class="wo-section">
-    <div class="wo-flex-between wo-mb-s4">
-      <h2 class="wo-title">Exercises ({{ exercises.len() }})</h2>
-      <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Add exercise to workout"
-              onclick="document.getElementById('sheet-add-exercise').showModal()">
-        <svg class="wo-icon" aria-hidden="true"><use href="#i-plus"/></svg>
-      </button>
-    </div>
-
-    {% if exercises.len() == 0 %}
-      <div class="wo-empty">
-        <p class="wo-color-text-dim wo-fs-body wo-mb-s2">No exercises yet!</p>
-        <p class="wo-label">Add exercises below to build your workout</p>
-      </div>
-    {% else %}
-      <div>
-        {% for exercise in exercises %}
-        <div class="wo-row">
-          <div class="is-flex-grow-1">
-            <!-- Exercise Number & Name -->
-            <div class="is-flex is-align-items-center is-gap-3 wo-mb-s3">
-              <div class="wo-set-num">{{ exercise.position }}</div>
-              <h3 class="wo-title wo-fs-body">{{ exercise.exercise_name }}</h3>
-            </div>
-            
-            <!-- Target Stats -->
-            <div class="wo-cols">
-              <div>
-                <div>
-                  <div class="wo-label">Sets</div>
-                  <div class="wo-num wo-fs-title">{{ exercise.target_sets }}</div>
-                </div>
-              </div>
-              <div>
-                <div>
-                  <div class="wo-label">Weight</div>
-                  <div class="wo-num wo-fs-title">
-                    {% match exercise.target_weight %}
-                      {% when Some with (weight) %}
-                        {{ weight }} kg
-                      {% when None %}
-                        Bodyweight
-                    {% endmatch %}
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            {% match exercise.target_display() %}
-              {% when Some with (target) %}
-                <p class="wo-label">Target {{ target }}</p>
-              {% when None %}
-            {% endmatch %}
-
-            <!-- Notes if any -->
-            {% match exercise.notes %}
-              {% when Some with (notes) %}
-                <div class="wo-note">
-                  {{ notes }}
-                </div>
-              {% when None %}
-            {% endmatch %}
-            
-            <!-- Instructions -->
-            <details class="wo-mt-s2">
-              <summary class="wo-label">View instructions</summary>
-              <p class="wo-divider-top wo-pl-s3 wo-fs-meta-dim">
-                {{ exercise.exercise_instructions }}
-              </p>
-            </details>
-          </div>
-
-          <button class="wo-btn wo-btn-inline wo-fs-meta wo-ml-s3"
-                  aria-label="Edit {{ exercise.exercise_name }}"
-                  onclick="document.getElementById('edit-{{ exercise.id }}').showModal()">Edit</button>
-
-          <dialog id="edit-{{ exercise.id }}" class="wo-sheet">
-            <div class="wo-flex-between wo-mb-s4">
-              <h2 class="wo-title">{{ exercise.exercise_name }}</h2>
-              <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Close"
-                      onclick="this.closest('dialog').close()">&times;</button>
-            </div>
-            <form hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}" hx-swap="none">
-              {% let f_sets = exercise.target_sets.to_string() %}
-              {% let f_weight = exercise.weight_input() %}
-              {% let f_min = exercise.rep_min_input() %}
-              {% let f_max = exercise.rep_max_input() %}
-              {% let f_notes = exercise.notes.as_deref().unwrap_or_default() %}
-              {% include "workouts/target_fields.html" %}
-              <button type="submit" class="wo-btn wo-btn-primary wo-mb-s3">Save</button>
-            </form>
-            <div class="is-flex is-gap-2">
-              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move"
-                      hx-vals='{"direction":"up"}' hx-swap="none">Move up</button>
-              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move"
-                      hx-vals='{"direction":"down"}' hx-swap="none">Move down</button>
-              <button class="wo-btn" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/delete"
-                      hx-confirm="Remove {{ exercise.exercise_name }} from this plan?" hx-swap="none">Remove</button>
-            </div>
-          </dialog>
-          
-        </div>
+    <div class="rk-field">
+      <label class="rk-label" for="schedule_day">wochentag, nur bei wöchentlich</label>
+      <select class="rk-input" id="schedule_day" name="schedule_day">
+        <option value="">keiner</option>
+        {% for (day, name) in crate::models::workout::WEEKDAYS %}
+        <option value="{{ day }}" {% if workout.schedule_day == Some(*day) %}selected{% endif %}>{{ name }}</option>
         {% endfor %}
-      </div>
-    {% endif %}
-  </div>
-
-  <!-- Add Exercise Sheet -->
-  <dialog id="sheet-add-exercise" class="wo-sheet">
-    <div class="wo-flex-between wo-mb-s4">
-      <h2 class="wo-title">Add Exercise</h2>
-      <button class="wo-btn wo-btn-inline wo-p-s2" aria-label="Close"
-              onclick="this.closest('dialog').close()">&times;</button>
+      </select>
     </div>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">speichern</button></p>
+  </form>
+  {% include "sheet_close.html" %}
+</dialog>
 
-    <form hx-post="/workouts/{{ workout.id }}/exercises"
-          hx-swap="none"
-          hx-on::after-request="this.reset(); this.closest('dialog').close()">
-
-      <div>
-        <div>
-          <div class="field">
-            <label class="wo-label wo-block wo-mb-s2">
-              Exercise
-            </label>
-            <select name="exercise_id" required class="wo-input wo-min-h-44px">
-              <option value="">Select exercise...</option>
-              {% for exercise in available_exercises %}
-                <option value="{{ exercise.id }}">{{ exercise.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        
-      </div>
-      {% let f_sets = "3" %}{% let f_weight = "" %}{% let f_min = "" %}{% let f_max = "" %}{% let f_notes = "" %}
-      {% include "workouts/target_fields.html" %}
-      <button type="submit"
-              class="wo-btn wo-btn-primary">
-        Add to Workout
-      </button>
-    </form>
-  </dialog>
-</div>
+<dialog class="rk-sheet" id="sheet-add" aria-labelledby="sheet-add-title">
+  <form class="wo-form" hx-post="/workouts/{{ workout.id }}/exercises" hx-swap="none">
+    <h2 class="rk-group" id="sheet-add-title">Übung hinzufügen</h2>
+    <div class="rk-field">
+      <label class="rk-label" for="exercise_id">übung</label>
+      <select class="rk-input" id="exercise_id" name="exercise_id" required>
+        <option value="">wählen …</option>
+        {% for exercise in available_exercises %}<option value="{{ exercise.id }}">{{ exercise.name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% let f_id = "new" %}{% let f_sets = "3" %}{% let f_weight = "" %}{% let f_min = "" %}{% let f_max = "" %}{% let f_notes = "" %}
+    {% include "workouts/target_fields.html" %}
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">hinzufügen</button></p>
+  </form>
+  {% include "sheet_close.html" %}
+</dialog>
 {% endblock %}

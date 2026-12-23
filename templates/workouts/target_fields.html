@@ -1,22 +1,23 @@
-<!-- Erwartet: target_sets, rep_min, rep_max, target_weight, notes (als Text) -->
-<div class="wo-cols">
-  <label class="field wo-label">Sets
-    <input type="number" name="target_sets" min="1" max="50" required
-           value="{{ f_sets }}" class="wo-input wo-input--num">
-  </label>
-  <label class="field wo-label">Weight (kg)
-    <input type="text" name="target_weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"
-           placeholder="Bodyweight" value="{{ f_weight }}" class="wo-input wo-input--num">
-  </label>
-  <label class="field wo-label">Target from
-    <input type="number" name="rep_min" min="1" max="3600" inputmode="numeric"
-           placeholder="8" value="{{ f_min }}" class="wo-input wo-input--num">
-  </label>
-  <label class="field wo-label">Target to
-    <input type="number" name="rep_max" min="1" max="3600" inputmode="numeric"
-           placeholder="12" value="{{ f_max }}" class="wo-input wo-input--num">
-  </label>
+<!-- Erwartet f_id (eindeutig je Formular), f_sets, f_weight, f_min, f_max, f_notes als Text. -->
+<div class="wo-fields">
+  <div class="rk-field">
+    <label class="rk-label" for="sets-{{ f_id }}">sätze</label>
+    <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="ein satz weniger">−</button><input class="rk-input" type="number" id="sets-{{ f_id }}" name="target_sets" min="1" max="50" required value="{{ f_sets }}"><button type="button" data-rk-step="1" aria-label="ein satz mehr">+</button></div>
+  </div>
+  <div class="rk-field">
+    <label class="rk-label" for="weight-{{ f_id }}">gewicht, kg</label>
+    <input class="rk-input" id="weight-{{ f_id }}" name="target_weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="körper" value="{{ f_weight }}">
+  </div>
+  <div class="rk-field">
+    <label class="rk-label" for="min-{{ f_id }}">ziel von</label>
+    <input class="rk-input" type="number" id="min-{{ f_id }}" name="rep_min" min="1" max="3600" inputmode="numeric" placeholder="8" value="{{ f_min }}">
+  </div>
+  <div class="rk-field">
+    <label class="rk-label" for="max-{{ f_id }}">ziel bis</label>
+    <input class="rk-input" type="number" id="max-{{ f_id }}" name="rep_max" min="1" max="3600" inputmode="numeric" placeholder="12" value="{{ f_max }}">
+  </div>
 </div>
-<label class="field wo-label wo-block wo-mb-s4">Notes
-  <input type="text" name="notes" value="{{ f_notes }}" class="wo-input">
-</label>
+<div class="rk-field">
+  <label class="rk-label" for="notes-{{ f_id }}">notiz <span class="rk-optional">(freiwillig)</span></label>
+  <input class="rk-input" id="notes-{{ f_id }}" name="notes" value="{{ f_notes }}">
+</div>

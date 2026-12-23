@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::models::User;
+use crate::models::{CompletedSetDetail, User};
 use askama::Template;
 use axum::{
     Router,
@@ -15,7 +15,6 @@ use tower_sessions::Session;
 pub struct HistoryListTemplate {
     pub current_user: Option<User>,
     pub workouts: Vec<CompletedWorkoutWithName>,
-    pub is_dashboard: bool,
 }
 
 #[derive(Template)]
@@ -24,7 +23,6 @@ pub struct HistoryDetailTemplate {
     pub current_user: Option<User>,
     pub workout: CompletedWorkoutWithName,
     pub exercises: Vec<ExerciseWithSets>,
-    pub is_dashboard: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -47,51 +45,26 @@ impl CompletedWorkoutWithName {
         crate::models::active_workout::notes_display(&self.notes)
     }
 
-    pub fn completed_date_display(&self) -> String {
-        match chrono::DateTime::parse_from_rfc3339(&self.completed_at) {
-            Ok(completed) => {
-                let now = chrono::Utc::now();
-                let diff = now.signed_duration_since(completed).num_days();
+    pub fn date_display(&self) -> String {
+        crate::dates::day_display(&self.completed_at)
+    }
 
-                match diff {
-                    0 => "Today".to_string(),
-                    1 => "Yesterday".to_string(),
-                    n if n < 7 => format!("{} days ago", n),
-                    _ => completed.format("%b %d, %Y").to_string(),
-                }
-            }
-            Err(_) => "Unknown".to_string(),
-        }
+    /// "42 min · 14 Sätze · 1240 kg", ohne Teile, die nichts aussagen.
+    pub fn facts_without_date(&self) -> String {
+        let sets = if self.total_sets == 1 { "1 Satz".into() } else { format!("{} Sätze", self.total_sets) };
+        let volume = (self.total_volume_kg > 0.0).then(|| format!("{:.0} kg", self.total_volume_kg));
+        [self.duration_display(), Some(sets), volume].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
+
+    pub fn facts(&self) -> String {
+        format!("{} · {}", self.date_display(), self.facts_without_date())
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct ExerciseWithSets {
     pub exercise_name: String,
-    pub sets: Vec<SetDetail>,
-}
-
-#[derive(Debug, Clone)]
-pub struct SetDetail {
-    pub set_number: i32,
-    pub weight: Option<f32>,
-    pub reps: i32,
-    pub measure: String,
-    pub notes: Option<String>,
-}
-
-impl SetDetail {
-    pub fn amount_display(&self) -> String {
-        let unit = if self.measure == "seconds" { "s" } else { "reps" };
-        format!("{} {unit}", self.reps)
-    }
-
-    pub fn weight_display(&self) -> String {
-        match self.weight {
-            Some(w) => format!("{:.1}kg", w),
-            None => "BW".to_string(),
-        }
-    }
+    pub sets: Vec<CompletedSetDetail>,
 }
 
 async fn get_current_user(session: &Session, database_pool: &SqlitePool) -> Result<Option<User>, AppError> {
@@ -109,14 +82,7 @@ pub async fn list_history(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
-    let current_user = match get_current_user(&session, &database_pool).await? {
-        Some(user) => user,
-        None => {
-            return Ok(Html(
-                r#"<meta http-equiv="refresh" content="0; url=/users">"#.to_string(),
-            ).into_response());
-        }
-    };
+    let current_user = get_current_user(&session, &database_pool).await?.ok_or(AppError::Unauthorized)?;
 
     let workouts = sqlx::query_as!(
         CompletedWorkoutWithName,
@@ -141,7 +107,6 @@ pub async fn list_history(
     let template = HistoryListTemplate {
         current_user: Some(current_user.clone()),
         workouts,
-        is_dashboard: false,
     };
 
     Ok(Html(template.render()?).into_response())
@@ -152,14 +117,7 @@ pub async fn show_history_detail(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
-    let current_user = match get_current_user(&session, &database_pool).await? {
-        Some(user) => user,
-        None => {
-            return Ok(Html(
-                r#"<meta http-equiv="refresh" content="0; url=/users">"#.to_string(),
-            ).into_response());
-        }
-    };
+    let current_user = get_current_user(&session, &database_pool).await?.ok_or(AppError::Unauthorized)?;
 
     // Get completed workout with name
     let workout = sqlx::query_as!(
@@ -181,20 +139,13 @@ pub async fn show_history_detail(
     .fetch_optional(&database_pool)
     .await?;
 
-    let workout = match workout {
-        Some(w) => w,
-        None => {
-            return Ok(Html(
-                r#"<meta http-equiv="refresh" content="0; url=/history">"#.to_string(),
-            ).into_response());
-        }
-    };
+    let workout = workout.ok_or_else(|| AppError::NotFound("Dieses Training gibt es nicht.".into()))?;
 
     // Get all sets for this workout grouped by exercise
     let sets = sqlx::query!(
         r#"SELECT
             e.name as exercise_name,
-            cs.set_number as "set_number: i32",
+            cs.id,
             cs.weight as "weight: f32",
             cs.reps as "reps: i32",
             e.measure,
@@ -211,8 +162,8 @@ pub async fn show_history_detail(
     // Group sets by exercise
     let mut exercises: Vec<ExerciseWithSets> = Vec::new();
     for set in sets {
-        let set_detail = SetDetail {
-            set_number: set.set_number,
+        let set_detail = CompletedSetDetail {
+            id: set.id,
             weight: set.weight,
             reps: set.reps,
             measure: set.measure,
@@ -236,7 +187,6 @@ pub async fn show_history_detail(
         current_user: Some(current_user.clone()),
         workout,
         exercises,
-        is_dashboard: false,
     };
 
     Ok(Html(template.render()?).into_response())

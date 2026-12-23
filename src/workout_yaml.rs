@@ -40,7 +40,7 @@ pub struct ParseError {
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.line > 0 {
-            write!(f, "line {}: {}", self.line, self.message)
+            write!(f, "Zeile {}: {}", self.line, self.message)
         } else {
             write!(f, "{}", self.message)
         }
@@ -174,13 +174,13 @@ fn scan(input: &str) -> Result<Vec<Line<'_>>, ParseError> {
     for (index, raw) in input.lines().enumerate() {
         let number = index + 1;
         if raw.contains('\t') {
-            return err(number, "tabs are not allowed for indentation, use spaces");
+            return err(number, "Tabs sind als Einrückung nicht erlaubt, nimm Leerzeichen");
         }
         if raw.trim().is_empty() || raw.trim_start().starts_with('#') {
             continue;
         }
         if raw.trim() == "---" || raw.trim() == "..." {
-            return err(number, "document markers are not supported, the file holds exactly one plan");
+            return err(number, "'---' und '...' sind nicht erlaubt, der Text enthält genau einen Plan");
         }
         lines.push(Line {
             indent: raw.len() - raw.trim_start().len(),
@@ -198,11 +198,11 @@ fn split_pair(text: &str, number: usize) -> Result<(&str, &str), ParseError> {
             let key = text[..pos].trim();
             let value = text[pos + 1..].trim();
             if key.is_empty() {
-                return err(number, "missing key before ':'");
+                return err(number, "vor ':' fehlt ein Feldname");
             }
             Ok((key, value))
         }
-        None => err(number, format!("expected 'key: value', found '{text}'")),
+        None => err(number, format!("erwartet 'feld: wert', gefunden '{text}'")),
     }
 }
 
@@ -241,20 +241,20 @@ fn parse_number(value: &str, number: usize, field: &str) -> Result<f64, ParseErr
     value
         .trim()
         .parse::<f64>()
-        .map_err(|_| ParseError { line: number, message: format!("{field} must be a number, found '{value}'") })
+        .map_err(|_| ParseError { line: number, message: format!("{field} muss eine Zahl sein, gefunden '{value}'") })
 }
 
 pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
     if input.len() > MAX_INPUT_BYTES {
-        return err(0, format!("input is larger than {} KB", MAX_INPUT_BYTES / 1024));
+        return err(0, format!("der Text ist größer als {} KB", MAX_INPUT_BYTES / 1024));
     }
     if input.contains('\u{0}') {
-        return err(0, "input contains a null byte");
+        return err(0, "der Text enthält ein Nullbyte");
     }
 
     let lines = scan(input)?;
     if lines.is_empty() {
-        return err(0, "input is empty");
+        return err(0, "der Text ist leer");
     }
 
     let mut version = None;
@@ -269,7 +269,7 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
     while i < lines.len() {
         let line = &lines[i];
         if line.indent != 0 {
-            return err(line.number, "unexpected indentation at top level");
+            return err(line.number, "unerwartete Einrückung auf oberster Ebene");
         }
         let (key, value) = split_pair(line.text, line.number)?;
         i += 1;
@@ -290,7 +290,7 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
             }
             "schedule" => {
                 if !value.is_empty() {
-                    return err(line.number, "schedule must be a block with 'type' and 'day'");
+                    return err(line.number, "schedule muss ein Block mit 'type' und 'day' sein");
                 }
                 while i < lines.len() && lines[i].indent > 0 {
                     let sub = &lines[i];
@@ -301,7 +301,7 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
                             if !SCHEDULE_TYPES.contains(&t.as_str()) {
                                 return err(
                                     sub.number,
-                                    format!("unknown schedule type '{t}', expected one of {}", SCHEDULE_TYPES.join(", ")),
+                                    format!("unbekannter Zeitplan '{t}', möglich sind {}", SCHEDULE_TYPES.join(", ")),
                                 );
                             }
                             schedule_type = t;
@@ -312,13 +312,13 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
                                 Some(raw) => {
                                     let day = parse_number(&raw, sub.number, "schedule day")? as i64;
                                     if !(0..=6).contains(&day) {
-                                        return err(sub.number, "schedule day must be between 0 (Sunday) and 6");
+                                        return err(sub.number, "schedule day muss zwischen 0 (Sonntag) und 6 liegen");
                                     }
                                     Some(day)
                                 }
                             };
                         }
-                        other => return err(sub.number, format!("unknown field 'schedule.{other}'")),
+                        other => return err(sub.number, format!("unbekanntes Feld 'schedule.{other}'")),
                     }
                     i += 1;
                 }
@@ -326,7 +326,7 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
             "exercises" => {
                 seen_exercises = true;
                 if !value.is_empty() {
-                    return err(line.number, "exercises must be a block list, one '- name:' per exercise");
+                    return err(line.number, "exercises muss eine Liste sein, je Übung ein '- name:'");
                 }
                 while i < lines.len() && lines[i].indent > 0 {
                     let item = &lines[i];
@@ -336,7 +336,7 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
                         .strip_prefix("- ")
                         .ok_or(ParseError {
                             line: item.number,
-                            message: format!("expected a list item starting with '- ', found '{}'", item.text.trim()),
+                            message: format!("erwartet einen Eintrag mit '- ' am Anfang, gefunden '{}'", item.text.trim()),
                         })?;
                     let item_indent = item.indent;
                     i += 1;
@@ -360,19 +360,19 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
 
                     exercises.push(build_exercise(&fields, exercises.len() + 1)?);
                     if exercises.len() > MAX_EXERCISES {
-                        return err(item.number, format!("a plan holds at most {MAX_EXERCISES} exercises"));
+                        return err(item.number, format!("ein Plan fasst höchstens {MAX_EXERCISES} Übungen"));
                     }
                 }
             }
-            other => return err(line.number, format!("unknown field '{other}'")),
+            other => return err(line.number, format!("unbekanntes Feld '{other}'")),
         }
     }
 
     // --- Prüfungen, bevor irgendetwas geschrieben wird
     match version {
-        None => return err(0, "missing 'version: 1' — every plan states its format version"),
+        None => return err(0, "'version: 1' fehlt, jeder Plan nennt seine Formatversion"),
         Some(v) if v != FORMAT_VERSION => {
-            return err(0, format!("unsupported format version {v}, this build reads version {FORMAT_VERSION}"));
+            return err(0, format!("Formatversion {v} ist unbekannt, gelesen wird version {FORMAT_VERSION}"));
         }
         _ => {}
     }
@@ -380,12 +380,12 @@ pub fn from_yaml(input: &str) -> Result<WorkoutPlan, ParseError> {
     let name = name
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
-        .ok_or(ParseError { line: 0, message: "missing plan name".into() })?;
+        .ok_or(ParseError { line: 0, message: "der Name des Plans fehlt".into() })?;
     if name.chars().count() > MAX_NAME_LEN {
-        return err(0, format!("plan name is longer than {MAX_NAME_LEN} characters"));
+        return err(0, format!("der Name des Plans hat mehr als {MAX_NAME_LEN} Zeichen"));
     }
     if !seen_exercises || exercises.is_empty() {
-        return err(0, "a plan needs at least one exercise");
+        return err(0, "ein Plan braucht mindestens eine Übung");
     }
     if schedule_type != "weekly" {
         schedule_day = None;
@@ -399,7 +399,7 @@ fn parse_reps(raw: &str, number: usize, position: usize) -> Result<(i64, i64), P
     let (min, max) = raw.split_once(['-', '–']).unwrap_or((raw, raw));
     match (min.trim().parse::<i64>(), max.trim().parse::<i64>()) {
         (Ok(min), Ok(max)) if 1 <= min && min <= max && max <= MAX_REPS => Ok((min, max)),
-        _ => err(number, format!("exercise {position}: reps must look like '8-12' or '10', between 1 and {MAX_REPS}")),
+        _ => err(number, format!("Übung {position}: reps muss wie '8-12' oder '10' aussehen, zwischen 1 und {MAX_REPS}")),
     }
 }
 
@@ -420,9 +420,9 @@ fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<P
             "video_url" => video_url = unquote(value),
             "notes" => notes = unquote(value),
             "sets" => {
-                let parsed = parse_number(value, *number, &format!("exercise {position}: sets"))? as i64;
+                let parsed = parse_number(value, *number, &format!("Übung {position}: sets"))? as i64;
                 if !(1..=MAX_SETS).contains(&parsed) {
-                    return err(*number, format!("exercise {position}: sets must be between 1 and {MAX_SETS}"));
+                    return err(*number, format!("Übung {position}: sets muss zwischen 1 und {MAX_SETS} liegen"));
                 }
                 sets = Some(parsed);
             }
@@ -435,23 +435,23 @@ fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<P
             "measure" => {
                 measure = unquote(value).unwrap_or_else(|| DEFAULT_MEASURE.into());
                 if !MEASURES.contains(&measure.as_str()) {
-                    return err(*number, format!("exercise {position}: measure must be one of {}", MEASURES.join(", ")));
+                    return err(*number, format!("Übung {position}: measure muss eines davon sein: {}", MEASURES.join(", ")));
                 }
             }
             "weight" => {
                 weight = match unquote(value) {
                     None => None,
                     Some(raw) => {
-                        let parsed = parse_number(&raw, *number, &format!("exercise {position}: weight"))?;
+                        let parsed = parse_number(&raw, *number, &format!("Übung {position}: weight"))?;
                         if parsed < 0.0 {
-                            return err(*number, format!("exercise {position}: weight cannot be negative"));
+                            return err(*number, format!("Übung {position}: weight darf nicht negativ sein"));
                         }
                         Some(parsed)
                     }
                 };
             }
             other => {
-                return err(*number, format!("exercise {position}: unknown field '{other}'"));
+                return err(*number, format!("Übung {position}: unbekanntes Feld '{other}'"));
             }
         }
     }
@@ -459,9 +459,9 @@ fn build_exercise(fields: &[(&str, String, usize)], position: usize) -> Result<P
     let name = name
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
-        .ok_or(ParseError { line: fields[0].2, message: format!("exercise {position}: missing name") })?;
+        .ok_or(ParseError { line: fields[0].2, message: format!("Übung {position}: der Name fehlt") })?;
     if name.chars().count() > MAX_NAME_LEN {
-        return err(fields[0].2, format!("exercise {position}: name is longer than {MAX_NAME_LEN} characters"));
+        return err(fields[0].2, format!("Übung {position}: der Name hat mehr als {MAX_NAME_LEN} Zeichen"));
     }
 
     Ok(PlanExercise {
@@ -569,28 +569,28 @@ mod tests {
     fn unsupported_version_is_rejected() {
         let yaml = "version: 2\nname: Leg Day\nexercises:\n  - name: Squat\n    sets: 3\n";
         let error = from_yaml(yaml).unwrap_err();
-        assert!(error.message.contains("version 2"), "got: {error}");
+        assert!(error.message.contains("Formatversion 2"), "got: {error}");
     }
 
     #[test]
     fn error_names_the_exercise_position() {
         let yaml = "version: 1\nname: Leg Day\nexercises:\n  - name: Squat\n    sets: 3\n  - name: Lunge\n    sets: 99\n";
         let error = from_yaml(yaml).unwrap_err();
-        assert!(error.message.contains("exercise 2"), "got: {error}");
-        assert!(error.message.contains("between 1 and 50"), "got: {error}");
+        assert!(error.message.contains("Übung 2"), "got: {error}");
+        assert!(error.message.contains("zwischen 1 und 50"), "got: {error}");
     }
 
     #[test]
     fn negative_weight_is_rejected() {
         let yaml = "version: 1\nname: X\nexercises:\n  - name: Squat\n    sets: 3\n    weight: -5\n";
-        assert!(from_yaml(yaml).unwrap_err().message.contains("negative"));
+        assert!(from_yaml(yaml).unwrap_err().message.contains("negativ"));
     }
 
     #[test]
     fn unknown_schedule_type_is_rejected() {
         let yaml = "version: 1\nname: X\nschedule:\n  type: sometimes\nexercises:\n  - name: Squat\n    sets: 3\n";
         let error = from_yaml(yaml).unwrap_err();
-        assert!(error.message.contains("unknown schedule type"), "got: {error}");
+        assert!(error.message.contains("unbekannter Zeitplan"), "got: {error}");
     }
 
     #[test]
@@ -604,25 +604,25 @@ mod tests {
         let yaml = "version: 1\nname: X\nexercises:\n\t- name: Squat\n";
         let error = from_yaml(yaml).unwrap_err();
         assert_eq!(error.line, 4);
-        assert!(error.message.contains("tabs"), "got: {error}");
+        assert!(error.message.contains("Tabs"), "got: {error}");
     }
 
     #[test]
     fn unknown_field_is_rejected_rather_than_dropped() {
         let yaml = "version: 1\nname: X\nauthor: someone\nexercises:\n  - name: Squat\n    sets: 3\n";
-        assert!(from_yaml(yaml).unwrap_err().message.contains("unknown field"));
+        assert!(from_yaml(yaml).unwrap_err().message.contains("unbekanntes Feld"));
     }
 
     #[test]
     fn plan_without_exercises_is_rejected() {
         let yaml = "version: 1\nname: X\nexercises:\n";
-        assert!(from_yaml(yaml).unwrap_err().message.contains("at least one exercise"));
+        assert!(from_yaml(yaml).unwrap_err().message.contains("mindestens eine Übung"));
     }
 
     #[test]
     fn oversized_input_is_rejected_before_parsing() {
         let yaml = "a".repeat(MAX_INPUT_BYTES + 1);
-        assert!(from_yaml(&yaml).unwrap_err().message.contains("larger than"));
+        assert!(from_yaml(&yaml).unwrap_err().message.contains("größer als"));
     }
 
     #[test]

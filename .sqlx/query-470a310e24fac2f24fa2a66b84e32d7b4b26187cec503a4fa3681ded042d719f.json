@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE completed_sets SET weight = ?, reps = ?, notes = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "470a310e24fac2f24fa2a66b84e32d7b4b26187cec503a4fa3681ded042d719f"
+}

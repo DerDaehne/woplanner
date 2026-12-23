@@ -18,7 +18,6 @@ use tower_sessions::Session;
 pub struct WorkoutListTemplate {
     pub workouts: Vec<Workout>,
     pub current_user: Option<User>,
-    pub is_dashboard: bool,
 }
 
 #[derive(Template)]
@@ -28,7 +27,6 @@ pub struct WorkoutDetailTemplate {
     pub exercises: Vec<WorkoutExerciseDetail>,
     pub available_exercises: Vec<Exercise>,
     pub current_user: Option<User>,
-    pub is_dashboard: bool,
 }
 
 #[derive(Template)]
@@ -94,29 +92,20 @@ async fn require_own_workout(
     .fetch_optional(database_pool)
     .await?
     .map(|_| ())
-    .ok_or_else(|| AppError::NotFound(format!("Workout '{workout_id}' not found")))
+    .ok_or_else(|| AppError::NotFound("Diesen Plan gibt es nicht.".into()))
 }
 
 fn redirect_to_workout(workout_id: &str) -> Result<axum::response::Response, AppError> {
     let mut headers = HeaderMap::new();
     headers.insert("HX-Redirect", HeaderValue::from_str(&format!("/workouts/{workout_id}"))?);
-    Ok((headers, Html("Saved")).into_response())
+    Ok((headers, Html("")).into_response())
 }
 
 pub async fn list_workouts(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
-    let current_user = get_current_user(&session, &database_pool).await?;
-
-    let current_user = match current_user {
-        Some(user) => user,
-        None => {
-            let mut headers = HeaderMap::new();
-            headers.insert("HX-Redirect", HeaderValue::from_static("/users"));
-            return Ok((headers, Html("Not logged in".to_string())).into_response());
-        }
-    };
+    let current_user = get_current_user(&session, &database_pool).await?.ok_or(AppError::Unauthorized)?;
 
     let workouts = sqlx::query_as!(
         Workout,
@@ -144,7 +133,6 @@ pub async fn list_workouts(
     let template = WorkoutListTemplate {
         workouts,
         current_user: Some(current_user),
-        is_dashboard: false,
     };
 
     Ok(Html(template.render()?).into_response())
@@ -155,6 +143,7 @@ pub async fn show_workout(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
+    require_own_workout(&database_pool, &session, &workout_id).await?;
     let current_user = get_current_user(&session, &database_pool).await?;
 
     let workout = sqlx::query_as!(
@@ -178,7 +167,7 @@ pub async fn show_workout(
 
     let workout = match workout {
         Some(w) => w,
-        None => return Err(AppError::NotFound(format!("Workout '{}' not found", workout_id))),
+        None => return Err(AppError::NotFound("Diesen Plan gibt es nicht.".into())),
     };
 
     let exercises = plan_exercises(&database_pool, &workout_id).await?;
@@ -192,7 +181,6 @@ pub async fn show_workout(
         exercises,
         available_exercises,
         current_user,
-        is_dashboard: false,
     };
 
     Ok(Html(template.render()?).into_response())
@@ -232,7 +220,7 @@ pub async fn export_workout(
     // fremden Plans ist selbst schon eine Auskunft.
     let workout = match workout {
         Some(w) if w.user_id == current_user.id => w,
-        _ => return Err(AppError::NotFound(format!("Workout '{}' not found", workout_id))),
+        _ => return Err(AppError::NotFound("Diesen Plan gibt es nicht.".into())),
     };
 
     let exercises = plan_exercises(&database_pool, &workout_id).await?;
@@ -287,10 +275,10 @@ pub async fn create_workout(
     // Validate input
     let name = form.name.trim().to_string();
     if name.is_empty() {
-        return Err(AppError::BadRequest("Workout name cannot be empty".to_string()));
+        return Err(AppError::BadRequest("Der Plan braucht einen Namen.".to_string()));
     }
     if name.len() > 100 {
-        return Err(AppError::BadRequest("Workout name must be 100 characters or less".to_string()));
+        return Err(AppError::BadRequest("Der Name darf höchstens 100 Zeichen haben.".to_string()));
     }
 
     let new_workout = Workout::new(current_user.id.clone(), name, form.description);
@@ -363,7 +351,7 @@ pub async fn import_workout(
         HeaderValue::from_str(&format!("/workouts/{}", workout.id))
             .unwrap_or(HeaderValue::from_static("/workouts")),
     );
-    Ok((headers, Html(format!("Imported '{}'", workout.name))).into_response())
+    Ok((headers, Html("")).into_response())
 }
 
 /// Den geprüften Plan schreiben. Nimmt eine Verbindung statt des Pools, damit
@@ -484,21 +472,16 @@ pub async fn write_plan(
 pub async fn add_exercise_to_workout(
     Path(workout_id): Path<String>,
     State(database_pool): State<SqlitePool>,
+    session: Session,
     Form(form): Form<AddExerciseToWorkoutForm>,
 ) -> Result<impl IntoResponse, AppError> {
     // Validate input
     if form.exercise_id.is_empty() {
-        return Err(AppError::BadRequest("Exercise ID cannot be empty".to_string()));
+        return Err(AppError::BadRequest("Wähle eine Übung.".to_string()));
     }
     let target = form.target.checked().map_err(AppError::BadRequest)?;
 
-    // Verify workout exists first
-    sqlx::query_as!(
-        Workout,
-        "SELECT id, user_id, name, description, is_active, schedule_type as \"schedule_type!: String\", schedule_day as \"schedule_day: i32\", created_at, updated_at FROM workouts WHERE id = ?",
-        workout_id
-    ).fetch_optional(&database_pool).await?
-        .ok_or_else(|| AppError::NotFound(format!("Workout '{}' not found", workout_id)))?;
+    require_own_workout(&database_pool, &session, &workout_id).await?;
 
     let max_position = sqlx::query_scalar!(
         "SELECT COALESCE(MAX(position), 0) FROM workout_exercises WHERE workout_id = ?",
@@ -536,7 +519,7 @@ pub async fn add_exercise_to_workout(
         "HX-Redirect",
         HeaderValue::from_str(&format!("/workouts/{}", workout_id))?,
     );
-    Ok((headers, Html("Exercise added".to_string())).into_response())
+    Ok((headers, Html("")).into_response())
 }
 
 pub async fn update_plan_exercise(
@@ -564,7 +547,7 @@ pub async fn update_plan_exercise(
     .await?;
 
     if updated.rows_affected() == 0 {
-        return Err(AppError::NotFound("Exercise is not part of this workout".to_string()));
+        return Err(AppError::NotFound("Diese Übung steht nicht im Plan.".into()));
     }
     redirect_to_workout(&workout_id)
 }
@@ -605,7 +588,7 @@ pub async fn move_plan_exercise(
     let from = order
         .iter()
         .position(|id| *id == entry_id)
-        .ok_or_else(|| AppError::NotFound("Exercise is not part of this workout".to_string()))?;
+        .ok_or_else(|| AppError::NotFound("Diese Übung steht nicht im Plan.".into()))?;
     let to = match form.direction.as_str() {
         "up" => from.saturating_sub(1),
         "down" => (from + 1).min(order.len() - 1),
@@ -643,15 +626,10 @@ async fn write_order(conn: &mut sqlx::SqliteConnection, order: &[String]) -> Res
 pub async fn update_workout_schedule(
     Path(workout_id): Path<String>,
     State(database_pool): State<SqlitePool>,
+    session: Session,
     Form(form): Form<UpdateWorkoutScheduleForm>,
 ) -> Result<impl IntoResponse, AppError> {
-    // Verify workout exists
-    sqlx::query_as!(
-        Workout,
-        "SELECT id, user_id, name, description, is_active, schedule_type as \"schedule_type!: String\", schedule_day as \"schedule_day: i32\", created_at, updated_at FROM workouts WHERE id = ?",
-        workout_id
-    ).fetch_optional(&database_pool).await?
-        .ok_or_else(|| AppError::NotFound(format!("Workout '{}' not found", workout_id)))?;
+    require_own_workout(&database_pool, &session, &workout_id).await?;
 
     let updated_at = chrono::Utc::now().to_rfc3339();
     sqlx::query!(
@@ -669,13 +647,15 @@ pub async fn update_workout_schedule(
         "HX-Redirect",
         HeaderValue::from_str(&format!("/workouts/{}", workout_id))?,
     );
-    Ok((headers, Html("Schedule updated".to_string())).into_response())
+    Ok((headers, Html("")).into_response())
 }
 
 pub async fn toggle_workout_active(
     Path(workout_id): Path<String>,
     State(database_pool): State<SqlitePool>,
+    session: Session,
 ) -> Result<impl IntoResponse, AppError> {
+    require_own_workout(&database_pool, &session, &workout_id).await?;
     let current_status =
         sqlx::query_scalar!("SELECT is_active FROM workouts WHERE id = ?", workout_id)
             .fetch_one(&database_pool)
@@ -697,7 +677,7 @@ pub async fn toggle_workout_active(
         "HX-Redirect",
         HeaderValue::from_str(&format!("/workouts/{}", workout_id))?,
     );
-    Ok((headers, Html("Status updated".to_string())).into_response())
+    Ok((headers, Html("")).into_response())
 }
 
 pub fn router() -> Router<SqlitePool> {
@@ -882,7 +862,7 @@ mod tests {
         let app = app_with_three_exercises(&pool).await;
         let reply = app.post("/workouts/w/exercises/x2", "target_sets=2&target_weight=&rep_min=20&rep_max=40&notes=").await;
         assert_eq!(reply.status, 200, "{}", reply.body);
-        assert!(app.get("/workouts/w").await.body.contains("Target 20–40 s"));
+        assert!(app.get("/workouts/w").await.body.contains("20–40 s"));
         assert_eq!(app.post("/workouts/w/exercises/x2", "target_sets=2&rep_min=12&rep_max=8").await.status, 400);
     }
 

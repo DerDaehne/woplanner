@@ -20,9 +20,9 @@ WOPlanner is a Progressive Web App (PWA) for tracking strength training workouts
 
 ### Frontend
 - **Interactivity:** HTMX 1.9.12
-- **Styling:** Bulma 1.0.4, lokal unter `static/css/bulma.min.css`
-- **Design System:** Rack (Notizen `adr-002-design-rack`, `arch-woplanner-styling`)
-- **Icons:** Inline-SVG-Sprite in `templates/icons.html`, keine Emoji
+- **Design System:** Rekta 0.7.0, unverändert unter `static/rekta/` (Notiz `adr-003-woplanner-rekta-design`)
+- **Eigenes CSS/JS:** `static/css/app.css`, `static/js/app.js`
+- **Icons:** SVG-Sprite: Rektas `templates/rekta_icons.svg` plus eigene `wo-i-*` in `templates/icons.html`, keine Emoji
 
 ### Development
 - **Build Tool:** Cargo
@@ -98,56 +98,25 @@ headers.insert("HX-Redirect", HeaderValue::from_static("/path"));
 
 ## Design System
 
-Der verbindliche Stil heißt **Rack**. Farb- und Größentokens stehen in der
-Notiz `arch-woplanner-styling`, die zehn Struktur-Gesetze in
-`adr-002-design-rack`. `static/css/style.css` ist die einzige Umsetzung.
+Die Oberfläche benutzt **Rekta**. Akzent ist `teal` (`data-accent` in
+`base.html`), die Sprache ist Deutsch, Wörter der Oberfläche stehen klein.
 
-**Vor jeder UI-Änderung `./scripts/check-design.sh` laufen lassen** — es prüft
-die Gesetze L1, L2, L3, L4 und L6 im Headless-Chromium gegen die laufende App
-und die Klassennamen in beide Richtungen. CSS scheitert lautlos: eine Regel mit
-undefiniertem Custom Property wird verworfen, ein erfundener Klassenname
-erzeugt keinen Fehler. Was das Skript nicht prüft, ist nicht bewiesen.
-
-### Die zehn Gesetze in Kurzform
-
-| | |
-|---|---|
-| **L1** | Eine Fläche. `--wo-raised` nur für `.wo-dock` und `.wo-sheet`, sonst Haarlinien. Keine Fläche in einer Fläche. |
-| **L2** | `.wo-page` ist der einzige Layout-Container. **Kein Bulma `.columns` im Markup** — dessen negative Außenränder erzeugen 12px horizontales Scrollen. Mehrspaltig: `.wo-cols`. |
-| **L3** | Genau eine `h1` pro Seite, 20px, kein Hero. 56px (`--wo-fs-num-lg`) ist Daten vorbehalten. |
-| **L4** | `.wo-row` ist die Grundeinheit; die ganze Zeile ist das Tap-Ziel, min. 56px. Kein Bedienelement unter 44px. |
-| **L5** | Ein Akzent pro Bildschirm. Zahlen sind weiß. `--wo-pr` nur für Personal Records, `--wo-ok` nur für Abgeschlossenes. |
-| **L6** | Icons aus `templates/icons.html` (`<use href="#i-…"/>`), niemals Emoji im Chrome. |
-| **L7** | Anlege-Formulare in `<dialog class="wo-sheet">`, ausgelöst über einen „+"-Knopf. Listenseiten zeigen Listen. |
-| **L8** | Komponentenklassen statt Utility-Kombinationen. Kein `wo-color-x-size-y` — Farbe und Größe sind zwei Klassen. |
-| **L9** | Fehlende Werte weglassen, nicht als `""`, `0m` oder `-` rendern. Daten in Rust formatieren, nie roh durchreichen. |
-| **L10** | Jedes Gesetz hat eine Prüfung in `scripts/check-design.sh`. |
-
-### Komponentenklassen
-```css
-.wo-page            /* der einzige Layout-Container: Rand, Breite, Dock-Abstand */
-.wo-cols            /* 2 Spalten (Grid), .wo-cols--3 für drei */
-.wo-section         /* Gruppe von Zeilen, getrennt durch Abstand statt Box */
-.wo-row             /* Listeneintrag, als <a> die ganze Zeile tappbar */
-.wo-row__main       /* Titel + Meta links   .wo-row__value: Wert/Chevron rechts */
-.wo-row--button     /* dieselbe Zeile, wenn sie per HTMX abschickt */
-.wo-empty           /* Leerzustand: zentriert, mit Luft, ohne Fläche */
-.wo-note / .wo-prose /* Nutzernotiz (kursiv, Linie links) / Fließtext */
-.wo-divider-top     /* Trenner über einem Nachtrag */
-.wo-sheet           /* <dialog> als Bottom-Sheet */
-.wo-icon            /* 20px, stroke: currentColor */
-.wo-tap             /* freistehender Link, trotzdem 44px hoch */
-.wo-label .wo-meta .wo-title .wo-num  /* Typo */
-.wo-btn .wo-btn-primary .wo-btn-inline .wo-input .wo-alert .wo-dock
-```
-
-### Component Guidelines
-- **Neue Klassennamen** vor der Verwendung gegen `bulma.min.css` und
-  `style.css` prüfen — erfundene Namen sind der häufigste Fehler hier, und
-  `./scripts/check-classes.sh` findet sie in beide Richtungen.
-- **Spacing:** Nur die sechs Tokens `--wo-s1` … `--wo-s6`.
-- **Bewegung:** Nur Opazität beim Drücken. Keine Blur-, Schatten- oder
-  Verlaufseffekte.
+- **Rekta nie von Hand ändern.** Neue Version: `scripts/sync-rekta.sh <sauberer Klon auf einem Tag>`.
+  `scripts/sync-rekta.sh --verify` prüft, ob die Dateien unverändert sind.
+- **Erst `.rk-*`, dann `app.css`.** Eigene Klassen heißen `.wo-*` und nur
+  Rekta-Tokens (`--rk-*`) liefern Farben und Abstände.
+- **Erfundene Klassen fallen im Test auf:** `cargo test` prüft jede Klasse in
+  `templates/` gegen beide CSS-Dateien und meldet unbenutzte `.wo-*`.
+- **Ein gefüllter Knopf je Ansicht.** Grün (`data-status="success"`) heißt
+  geschafft oder Rekord, immer mit Wort. Rot heißt löschen oder Fehler.
+- **Eigene Dateien immer mit `?v={{ crate::templates::asset_version() }}`
+  einbinden.** Im Nix-Paket haben alle Dateien das Datum 1970, Browser halten
+  sie sonst jahrelang für frisch.
+- **Formulare stehen in `<dialog class="rk-sheet">`**, geöffnet mit `data-open="<id>"`.
+- **Rückfragen:** `hx-confirm` plus `data-confirm-text` und `data-confirm-ok`.
+- **Fehler:** Handler geben `AppError` mit einem deutschen Satz zurück. HTMX
+  zeigt ihn im Formular, `error_pages` macht bei Seitenaufrufen eine Seite daraus.
+- Fehlende Werte weglassen, nicht als `0` oder `-` zeigen. In Rust formatieren.
 
 ## Trainingspläne als YAML
 
@@ -184,7 +153,7 @@ Regeln, die beim Erzeugen zählen:
 - **Keine `position`.** Die Reihenfolge der Liste ist die Reihenfolge im Plan.
 - Übungen werden über den **Namen** zugeordnet (getrimmt, ohne Groß-/Kleinschreibung). Existiert die Übung, wird sie verwendet und ihre vorhandene Anleitung **nicht** überschrieben. Existiert sie nicht, ist `instructions` Pflicht.
 - Der Leser versteht nur Block-Stil. Kein `{a: 1}`, keine Anker, keine Tabs, kein `---`. Unbekannte Felder sind ein Fehler, kein stilles Ignorieren.
-- Fehlermeldungen nennen die Stelle: `exercise 2 'Lunge': sets must be between 1 and 50`.
+- Fehlermeldungen nennen die Stelle: `Zeile 9: Übung 2: sets muss zwischen 1 und 50 liegen`.
 
 Vollständige Begründung: Notiz `concept-workout-yaml`.
 Implementierung: `src/workout_yaml.rs` (Format plus Parser, ohne Fremdbibliothek —
@@ -196,6 +165,12 @@ crates.io ist in dieser Umgebung nicht erreichbar).
 mit Tests. Handler laden nur Daten und zeigen das Ergebnis. PRs werden aus
 `completed_sets` berechnet; die Tabelle `personal_records` wird nicht mehr benutzt.
 
+Weitere reine Module: `src/progression.rs` (Verlauf je Übung) und `src/dates.rs`
+(Datumsanzeige, Wochenserie). Sätze zählen je Planeintrag
+(`completed_sets.workout_exercise_id`), ältere Sätze haben dort NULL.
+Handler für laufende Trainings und Pläne prüfen den Besitzer
+(`own_training`, `require_own_workout`).
+
 Neue Migrationen brauchen eine **zwölfstellige** Version (`JJJJMMTTNNNN`):
 `202509221` ist größer als jede achtstellige, eine kürzere liefe auf einer
 frischen Datenbank vor den alten Tabellen.
@@ -204,25 +179,10 @@ Tests, die einen angemeldeten Nutzer brauchen, benutzen `src/test_support.rs`.
 
 ## Mobile-First PWA Considerations
 
-### iOS Safari Quirks
-```css
-/* Safe area support — steckt in .wo-dock */
-padding: var(--wo-s2) var(--wo-s2) calc(var(--wo-s2) + env(safe-area-inset-bottom));
-```
-
 ### Viewport Meta Tag
 `user-scalable=no` ist verboten (WCAG 1.4.4). Korrekt:
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-```
-
-### Input Font Size (Prevent Zoom)
-iOS zoomt bei Feldern unter 16px hinein. `.wo-input` setzt deshalb
-`font-size: var(--wo-fs-title)` (20px) — kein `!important` nötig und keins
-erlaubt: in `style.css` ist genau ein `!important` zugelassen, im
-`prefers-reduced-motion`-Block.
-```css
-.wo-input { font-size: var(--wo-fs-title); }
 ```
 
 ## Database Schema
@@ -260,7 +220,7 @@ users                       -- User accounts
 
 ### Creating a Migration
 ```sql
--- migrations/YYYYMMDD_description.sql
+-- migrations/JJJJMMTTNNNN_description.sql
 -- Migrations should ONLY contain schema changes (tables, indexes, constraints)
 -- NO sample data in migrations!
 CREATE TABLE IF NOT EXISTS table_name (
@@ -359,7 +319,7 @@ See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for detailed kabai board configurat
 - PWA manifest and iOS fixes
 
 ### In Progress
-- Training history with progression tracking
+- Offline support
 
 ### Planned
 
@@ -367,9 +327,6 @@ See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for detailed kabai board configurat
 > 
 > See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for detailed kabai board configuration, status definitions, and allowed workflow transitions.
 
-- Exercise progression charts
 - Body measurements tracking
-- Rest timer between sets
-- Personal records (PRs) detection
 - Workout templates
 - Full offline support

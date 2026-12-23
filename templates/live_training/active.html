@@ -1,308 +1,168 @@
 {% extends "base.html" %}
-
-{% block title %}Live Training - WOPlanner{% endblock %}
-
+{% block title %}Training - WOPlanner{% endblock %}
+{% block back %}<a class="rk-ab rk-ab-back" aria-label="zurück" href="/dashboard"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-back"/></svg><span>zurück</span></a>{% endblock %}
 {% block content %}
-<div>
-
-  <!-- Header -->
-  <div class="wo-mb-s4">
-    {% match active_workout_view.current_exercise %}
-      {% when Some with (exercise) %}
-        <div class="is-flex is-justify-content-space-between is-align-items-start wo-mb-s2">
-          <div class="is-flex-grow-1">
-            <h1 class="wo-title wo-fs-title wo-mb-s1">
-              {{ exercise.exercise_name }}
-            </h1>
-            <p class="wo-label">{{ active_workout_view.workout_name }}</p>
-          </div>
-          <div class="has-text-right wo-ml-s3">
-            <div class="wo-num wo-fs-title">
-              {{ active_workout_view.progress_percent as i32 }}%
-            </div>
-            <div class="wo-label">Progress</div>
-          </div>
-        </div>
-      {% when None %}
-        <div class="has-text-centered">
-          <h1 class="wo-title wo-color-ok wo-mb-s2">Workout Complete!</h1>
-          <p class="wo-label">{{ active_workout_view.workout_name }}</p>
-        </div>
-    {% endmatch %}
-  </div>
+<section class="rk-sec">
+  <p class="rk-kicker">{{ workout_name }} · {{ sets_done }} von {{ sets_planned }} sätzen</p>
+  <h1 class="rk-title">{% if let Some(entry) = current %}{{ entry.plan.exercise_name }}{% else %}Alles geschafft.{% endif %}</h1>
+  <progress class="rk-progress" max="{{ sets_planned }}" value="{{ sets_done }}" aria-label="fortschritt"></progress>
 
   {% if let Some(record) = personal_record %}
-    <div class="wo-alert wo-mb-s4 wo-alert--pr" role="status">
-      <h2 class="wo-title wo-fs-body wo-color-pr">Neuer PR</h2>
-      <p class="wo-meta">{{ record }}</p>
-    </div>
+  <div class="rk-statement" role="status"><p class="rk-kicker"><span class="rk-tag" data-status="success">PR</span> neuer rekord</p><p>{{ record }}</p></div>
   {% endif %}
   {% if let Some(hint) = too_heavy_hint %}
-    <div class="wo-alert wo-mb-s4 wo-alert--text" role="status">
-      <p class="wo-meta">{{ hint }}</p>
-    </div>
+  <p role="status"><span class="rk-tag" data-status="warning">zu schwer</span> {{ hint }}</p>
   {% endif %}
 
+  {% if let Some(rest) = rest %}
+  <div class="wo-rest" id="rest" data-left="{{ rest.seconds_left }}" data-set="{{ rest.set_id }}" hidden>
+    <span><span class="rk-kicker">pause</span><br><span class="wo-rest-time" role="timer">0:00</span></span>
+    <span class="rk-actions"><button class="rk-btn" type="button" id="rest-more">+30 s</button><button class="rk-btn rk-btn--quiet" type="button" id="rest-skip">überspringen</button></span>
+  </div>
+  {% endif %}
+
+  {% if let Some(entry) = current %}
   {% if let Some(next) = next_set %}
-    <div class="wo-section">
-      <div class="wo-label">Vorschlag</div>
-      <p class="wo-title">{{ next.suggestion }}</p>
-      <p class="wo-meta">{{ next.reason }}</p>
-      {% if let Some(last) = next.last_time %}<p class="wo-label wo-mt-s2">Letztes Mal {{ last }}</p>{% endif %}
-    </div>
+  <div class="rk-statement">
+    <p class="rk-kicker">vorschlag</p>
+    <p>{{ next.suggestion }}</p>
+    <p class="rk-facts">{{ next.reason }}</p>
+    {% if let Some(last) = next.last_time %}<p class="rk-facts">Letztes Mal {{ last }}</p>{% endif %}
+    {% if let Some(notes) = entry.plan.notes %}<p class="rk-facts">{{ notes }}</p>{% endif %}
+  </div>
   {% endif %}
 
-  {% match active_workout_view.current_exercise %}
-    {% when Some with (exercise) %}
-      
-      <!-- Exercise Instructions -->
-      <div class="wo-section">
-        <div class="wo-prose">
-          {{ exercise.exercise_instructions }}
-        </div>
-        {% match exercise.notes %}
-          {% when Some with (notes) %}
-            <div class="wo-divider-top">
-              <div class="wo-label">Training Notes:</div>
-              <div class="wo-meta">{{ notes }}</div>
-            </div>
-          {% when None %}
-        {% endmatch %}
+  <form class="wo-form" id="set-form" hx-post="/live-training/{{ training.id }}/sets" hx-swap="none">
+    <input type="hidden" name="entry_id" value="{{ entry.plan.id }}">
+    <div class="wo-fields">
+      <div class="rk-field">
+        <label class="rk-label" for="weight">gewicht, kg</label>
+        <input class="rk-input" id="weight" name="weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="körper" value="{{ weight_prefill }}">
       </div>
-
-      <!-- Video Instructions -->
-      {% match exercise.youtube_embed_id() %}
-        {% when Some with (video_id) %}
-          <details class="wo-section wo-overflow-hidden">
-            <summary class="wo-label wo-cursor-pointer wo-flex-between">
-              <div class="is-flex is-align-items-center is-gap-2">
-                <svg class="wo-icon" aria-hidden="true"><use href="#i-video"/></svg>
-                <span class="wo-color-text-dim">Video Instructions</span>
-              </div>
-              <span class="wo-label">▼</span>
-            </summary>
-            <div class="wo-pt-s5">
-              <div class="wo-aspect-video">
-                <iframe
-                  class="wo-inset-0 wo-rounded-sm"
-                  src="https://www.youtube.com/embed/{{ video_id }}?autoplay=1&rel=0"
-                  title="Exercise video instructions"
-                  frameborder="0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowfullscreen>
-                </iframe>
-              </div>
-            </div>
-          </details>
-        {% when None %}
-      {% endmatch %}
-
-      <!-- Sets Completed -->
-      <div class="wo-section">
-        <h3 class="wo-title wo-flex-between wo-mb-s3">
-          <span>Sets Completed</span>
-          <span class="wo-fs-meta-dim">
-            {{ current_exercise_sets.len() }} / {{ exercise.target_sets }}
-          </span>
-        </h3>
-        
-        {% if current_exercise_sets.len() == 0 %}
-          <div class="wo-empty wo-color-text-dim">
-            <p class="wo-meta">No sets completed yet</p>
-            <p class="wo-label">Start with your first set below</p>
-          </div>
-        {% else %}
-          <div>
-            {% for set in current_exercise_sets %}
-              <div class="wo-row">
-                <div class="is-flex is-align-items-center is-gap-3">
-                  <div class="wo-set-num">{{ set.set_number }}</div>
-                  <div>
-                    <div class="wo-meta">
-                      {% match set.weight %}
-                        {% when Some with (weight) %}
-                          {{ weight }}kg × {{ set.reps }}{% if exercise.is_timed() %} s{% endif %}
-                        {% when None %}
-                          Bodyweight × {{ set.reps }}{% if exercise.is_timed() %} s{% endif %}
-                      {% endmatch %}
-                    </div>
-                    {% match set.notes %}
-                      {% when Some with (notes) %}
-                        <div class="wo-label">{{ notes }}</div>
-                      {% when None %}
-                    {% endmatch %}
-                  </div>
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-        {% endif %}
+      <div class="rk-field">
+        <label class="rk-label" for="reps">{% if entry.plan.is_timed() %}sekunden{% else %}wiederholungen{% endif %}</label>
+        <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps" name="reps" min="1" max="{% if entry.plan.is_timed() %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ reps_prefill }}"><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
       </div>
+    </div>
+    <div class="rk-field">
+      <label class="rk-label" for="notes">notiz <span class="rk-optional">(freiwillig)</span></label>
+      <input class="rk-input" id="notes" name="notes" autocomplete="off">
+    </div>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">{% if entry.is_done() %}zusatzsatz fertig{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }} fertig{% endif %}</button></p>
+  </form>
+  {% else %}
+  <p>{{ sets_done }} Sätze in {{ training.duration_display() }}. Für einen Zusatzsatz wähle unten eine Übung.</p>
+  <p class="rk-actions"><button class="rk-btn rk-btn--primary" type="button" data-open="sheet-finish">training beenden</button></p>
+  {% endif %}
+</section>
 
-      <!-- Rest Timer (Initially Hidden) -->
-      <div id="rest-timer" class="wo-section wo-text-center hidden">
-        <div class="wo-label wo-mb-s2">Rest Time</div>
-        <div id="timer-display" class="wo-title wo-fs-num-lg wo-mb-s3">0:00</div>
-        <div class="is-flex is-gap-3 is-justify-content-center">
-          <button onclick="skipRest()" class="wo-btn wo-btn-inline">
-            Skip Rest
-          </button>
-          <button onclick="addTime(30)" class="wo-btn wo-btn-inline wo-border-line-strong">
-            +30s
-          </button>
-        </div>
+{% if !sets.is_empty() %}
+<section class="rk-sec">
+  <h2 class="rk-group">sätze heute</h2>
+  <ol class="rk-rows">
+    {% for set in sets %}
+    <li class="wo-entry">
+      <span><b>{{ set.display() }}</b>{% if let Some(notes) = set.notes %}<span class="rk-facts">{{ notes }}</span>{% endif %}</span>
+      <button class="rk-btn rk-btn--icon rk-btn--quiet" type="button" data-open="set-{{ set.id }}" aria-label="satz {{ loop.index }} ändern"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-edit"/></svg></button>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<section class="rk-sec">
+  <h2 class="rk-group">übungen</h2>
+  <ul class="rk-rows wo-links">
+    {% for entry in entries %}
+    <li><a href="/live-training/{{ training.id }}?uebung={{ entry.plan.id }}" {% if entry.is_current %}aria-current="step"{% endif %}>
+      <b>{{ entry.plan.exercise_name }}</b>
+      <span class="rk-tag" {% if entry.is_done() %}data-status="success"{% endif %}>{{ entry.done }} / {{ entry.plan.target_sets }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="rk-sec">
+  {% if let Some(entry) = current %}
+  <details><summary>anleitung</summary>
+    <p class="wo-text">{{ entry.plan.exercise_instructions }}</p>
+    {% if let Some(video_id) = entry.plan.youtube_embed_id() %}<iframe class="wo-video" loading="lazy" src="https://www.youtube-nocookie.com/embed/{{ video_id }}?rel=0" title="Video zur Übung" allowfullscreen></iframe>{% endif %}
+  </details>
+  {% endif %}
+  <p class="rk-actions">
+    {% if any_sets && current.is_some() %}<button class="rk-btn" type="button" data-open="sheet-finish">training beenden</button>{% endif %}
+    <button class="rk-btn" type="button" data-status="error" hx-post="/live-training/{{ training.id }}/discard" hx-swap="none" hx-confirm="Training verwerfen?" data-confirm-text="Alle Sätze dieses Trainings werden gelöscht. Das lässt sich nicht zurücknehmen." data-confirm-ok="verwerfen">training verwerfen</button>
+  </p>
+</section>
+
+<dialog class="rk-sheet" id="sheet-finish" aria-labelledby="sheet-finish-title">
+  <form class="wo-form" hx-post="/live-training/{{ training.id }}/finish" hx-swap="none">
+    <h2 class="rk-group" id="sheet-finish-title">Training beenden</h2>
+    {% if current.is_some() %}<p>{{ sets_done }} von {{ sets_planned }} Sätzen sind geschafft. Der Rest zählt nicht.</p>{% endif %}
+    <div class="rk-field">
+      <label class="rk-label" for="finish-notes">notiz <span class="rk-optional">(freiwillig)</span></label>
+      <input class="rk-input" id="finish-notes" name="notes" autocomplete="off">
+    </div>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary">beenden und sichern</button></p>
+  </form>
+  {% include "sheet_close.html" %}
+</dialog>
+
+{% for set in sets %}
+<dialog class="rk-sheet" id="set-{{ set.id }}" aria-labelledby="set-title-{{ set.id }}">
+  <form class="wo-form" hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}" hx-swap="none">
+    <h2 class="rk-group" id="set-title-{{ set.id }}">Satz {{ loop.index }}</h2>
+    <div class="wo-fields">
+      <div class="rk-field">
+        <label class="rk-label" for="weight-{{ set.id }}">gewicht, kg</label>
+        <input class="rk-input" id="weight-{{ set.id }}" name="weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="körper" value="{{ set.weight_input() }}">
       </div>
-
-      <!-- Set Form -->
-      <form id="set-form"
-            hx-post="/live-training/{{ active_workout_view.active_workout.id }}/complete-set"
-            hx-swap="none"
->
-
-        <input type="hidden" name="exercise_id" value="{{ exercise.exercise_id }}">
-
-        <div class="wo-cols">
-          <div>
-            <div class="field">
-              <label class="wo-label wo-block wo-mb-s2">
-                Weight (kg)
-              </label>
-              <input type="text"
-                     name="weight"
-                     inputmode="decimal"
-                     pattern="[0-9]*[.,]?[0-9]*"
-                     {% match weight_prefill %}
-                       {% when Some with (weight) %}
-                         value="{{ weight }}"
-                         placeholder="{{ weight }}kg"
-                       {% when None %}
-                         placeholder="Bodyweight"
-                     {% endmatch %}
-                     class="wo-input wo-input--num wo-fs-body wo-font-semibold">
-            </div>
-          </div>
-
-          <div>
-            <div class="field">
-              <label class="wo-label wo-block wo-mb-s2">
-                {% if exercise.is_timed() %}Seconds{% else %}Reps{% endif %}{% if let Some(target) = exercise.target_display() %} · target {{ target }}{% endif %}
-              </label>
-              <input type="number"
-                     name="reps"
-                     min="1"
-                     required
-                     inputmode="numeric"
-                     pattern="[0-9]*"
-                     placeholder="8"
-                     class="wo-input wo-input--num wo-fs-body wo-font-semibold">
-            </div>
-          </div>
-        </div>
-
-        <!-- Notes Input -->
-        <div class="field wo-mb-s3">
-          <input type="text"
-                 name="notes"
-                 placeholder="How did it feel? (optional)"
-                 class="wo-input wo-color-text-mute">
-        </div>
-
-        <!-- Submit Button -->
-        <button type="submit"
-                class="wo-btn wo-btn-primary">
-          <span>Complete Set</span>
-          <span class="wo-fs-title">→</span>
-        </button>
-
-      </form>
-
-      <script>
-        let timerInterval = null;
-        let remainingSeconds = 0;
-        const DEFAULT_REST_TIME = 90;
-
-        function startRestTimer(seconds = DEFAULT_REST_TIME) {
-          remainingSeconds = seconds;
-          document.getElementById('rest-timer').classList.remove('hidden');
-          document.getElementById('set-form').style.opacity = '0.4';
-          document.getElementById('set-form').style.pointerEvents = 'none';
-          updateTimerDisplay();
-          if (timerInterval) clearInterval(timerInterval);
-          timerInterval = setInterval(() => {
-            remainingSeconds--;
-            updateTimerDisplay();
-            if (remainingSeconds <= 0) finishRest();
-          }, 1000);
-        }
-
-        function updateTimerDisplay() {
-          const minutes = Math.floor(remainingSeconds / 60);
-          const seconds = remainingSeconds % 60;
-          document.getElementById('timer-display').textContent =
-            `${minutes}:${seconds.toString().padStart(2, '0')}`;
-        }
-
-        function skipRest() { finishRest(); }
-
-        function addTime(seconds) {
-          remainingSeconds += seconds;
-          updateTimerDisplay();
-        }
-
-        function finishRest() {
-          if (timerInterval) clearInterval(timerInterval);
-          document.getElementById('rest-timer').classList.add('hidden');
-          document.getElementById('set-form').style.opacity = '1';
-          document.getElementById('set-form').style.pointerEvents = 'auto';
-          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-        }
-
-        document.getElementById('set-form').addEventListener('htmx:afterRequest', function(event) {
-          if (event.detail.successful) {
-            window.location.reload();
-          }
-        });
-
-        if (sessionStorage.getItem('justCompletedSet') === 'true') {
-          sessionStorage.removeItem('justCompletedSet');
-          startRestTimer();
-        }
-
-        document.getElementById('set-form').addEventListener('htmx:beforeRequest', function() {
-          sessionStorage.setItem('justCompletedSet', 'true');
-        });
-      </script>
-
-    {% when None %}
-      <!-- Workout Complete Actions -->
-      <div class="has-text-centered">
-        <div class="wo-section">
-          <h2 class="wo-title wo-mb-s2">Amazing Work!</h2>
-          <p class="wo-label wo-mb-s2">You completed {{ active_workout_view.total_sets_completed }} sets</p>
-          <div class="wo-label">
-            Training Duration: {{ active_workout_view.active_workout.duration_display() }}
-          </div>
-        </div>
-        
-        <form hx-post="/live-training/{{ active_workout_view.active_workout.id }}/finish"
-              hx-swap="none"
-              class="wo-mt-s4">
-          
-          <div class="field wo-mb-s3">
-            <input type="text" 
-                   name="notes"
-                   placeholder="How did the training feel? (optional)"
-                   class="wo-input wo-color-text-mute">
-          </div>
-          
-          <button type="submit"
-                  class="wo-btn wo-btn-primary">
-            Finish Training
-          </button>
-        </form>
-        
+      <div class="rk-field">
+        <label class="rk-label" for="reps-{{ set.id }}">{% if set.is_timed() %}sekunden{% else %}wiederholungen{% endif %}</label>
+        <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps-{{ set.id }}" name="reps" min="1" max="{% if set.is_timed() %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ set.reps }}"><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
       </div>
-  {% endmatch %}
+    </div>
+    <div class="rk-field">
+      <label class="rk-label" for="notes-{{ set.id }}">notiz <span class="rk-optional">(freiwillig)</span></label>
+      <input class="rk-input" id="notes-{{ set.id }}" name="notes" value="{{ set.notes.as_deref().unwrap_or_default() }}">
+    </div>
+    <p class="rk-actions">
+      <button class="rk-btn rk-btn--primary">speichern</button>
+      <button class="rk-btn" type="button" data-status="error" hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}/delete" hx-swap="none" hx-confirm="Diesen Satz löschen?" data-confirm-ok="löschen">löschen</button>
+    </p>
+  </form>
+  {% include "sheet_close.html" %}
+</dialog>
+{% endfor %}
 
-</div>
+{% if rest.is_some() %}
+<script type="module">
+  // Die Uhr rechnet aus dem Endzeitpunkt, nicht aus gezählten Takten: so
+  // stimmt sie auch, wenn das Handy zwischendurch gesperrt war.
+  const box = document.getElementById('rest');
+  const face = box.querySelector('[role=timer]');
+  const read = () => { try { return JSON.parse(localStorage.getItem('rest')) || {}; } catch { return {}; } };
+  const save = () => { try { localStorage.setItem('rest', JSON.stringify({ set: box.dataset.set, end })); } catch { /* gilt dann nur für diese Ansicht */ } };
+  const known = read();
+  let end = known.set === box.dataset.set ? known.end : Date.now() + box.dataset.left * 1000;
+  save();
+  let running = end > Date.now();
+  function tick() {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    box.hidden = left <= 0;
+    if (left > 0) {
+      const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      if (face.textContent !== text) face.textContent = text;
+    } else if (running) {
+      running = false;
+      if (left > -3) navigator.vibrate?.([200, 100, 200]);
+    }
+  }
+  document.getElementById('rest-more').addEventListener('click', () => { end += 30000; save(); tick(); });
+  document.getElementById('rest-skip').addEventListener('click', () => { end = 0; running = false; save(); tick(); });
+  document.addEventListener('visibilitychange', tick);
+  setInterval(tick, 250);
+  tick();
+</script>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET available_weights = ?, rest_seconds = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a55e28143543bccd3a588a345f9bee483a3847f8b6a0f40854a7e92e713ce815"
+}

@@ -1,8 +1,9 @@
 mod database;
+mod dates;
 mod error;
-mod filters;
 mod handlers;
 mod models;
+mod progression;
 mod templates;
 #[cfg(test)]
 mod test_support;
@@ -68,6 +69,8 @@ async fn main() {
         .merge(live_training_router())
         .merge(history_router())
         .nest_service("/static", ServeDir::new("static"))
+        .fallback(error::unknown_page)
+        .layer(axum::middleware::from_fn(error::error_pages))
         .layer(session_layer)
         .with_state(database_pool);
 

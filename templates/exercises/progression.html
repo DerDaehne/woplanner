@@ -1,209 +1,61 @@
 {% extends "base.html" %}
-
-{% block title %}{{ exercise.name }} - Progression - WOPlanner{% endblock %}
-
+{% block title %}{{ exercise.name }} - WOPlanner{% endblock %}
+{% block back %}<a class="rk-ab rk-ab-back" aria-label="zurück" href="/exercises"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-back"/></svg><span>zurück</span></a>{% endblock %}
 {% block content %}
-<div>
+<section class="rk-sec">
+  <h1 class="rk-title">{{ exercise.name }}</h1>
+  <details><summary>anleitung</summary>
+    <p class="wo-text">{{ exercise.instructions }}</p>
+    {% if let Some(video_id) = video_id %}<iframe class="wo-video" loading="lazy" src="https://www.youtube-nocookie.com/embed/{{ video_id }}?rel=0" title="Video zur Übung" allowfullscreen></iframe>{% endif %}
+  </details>
+</section>
 
-  <!-- Header -->
-  <div class="wo-mb-s4">
-    <div class="is-flex is-align-items-center is-gap-3 wo-mb-s2">
-      <a href="/exercises" class="wo-tap wo-color-text-dim wo-no-underline" aria-label="Back to exercises">
-        <svg class="wo-icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>
-      </a>
-      <h1 class="wo-title wo-color-text">{{ exercise.name }}</h1>
-    </div>
-    <p class="wo-label wo-ml-s3">Exercise Progression</p>
+{% if facets.is_empty() %}
+<section class="rk-sec"><p class="rk-empty">Noch kein abgeschlossenes Training mit dieser Übung.</p></section>
+{% else %}
+<section class="rk-sec">
+  <div class="rk-pivot" role="tablist" aria-label="auswertung" id="facets" style="--rk-pivot-wide: 0">
+    {% for facet in facets %}
+    <button role="tab" id="tab-{{ facet.key }}" data-facet="{{ facet.key }}" aria-controls="facet-{{ facet.key }}" aria-selected="{{ loop.first }}">{{ facet.title }}</button>
+    {% endfor %}
   </div>
+  {% for facet in facets %}
+  <div role="tabpanel" id="facet-{{ facet.key }}" aria-labelledby="tab-{{ facet.key }}" {% if !loop.first %}hidden{% endif %}>
+    <p class="rk-facts">{{ facet.explanation }}</p>
+    <p class="rk-facts"><span class="rk-tag" data-status="success">PR</span> {{ facet.best }}</p>
+    <div class="wo-chart" data-facet="{{ facet.key }}"></div>
+  </div>
+  {% endfor %}
+</section>
 
-  {% if progression_data.len() == 0 %}
-    <div class="wo-section wo-empty">
-      <h2 class="wo-title wo-mb-s2">No Data Yet</h2>
-      <p class="wo-label">Complete some sets of this exercise to see your progression!</p>
-    </div>
-  {% else %}
-    <!-- Chart Tabs -->
-    <div class="wo-section">
-      <div class="is-flex is-gap-2 wo-mb-s3">
-        <button onclick="showChart('weight')" id="btn-weight" class="wo-btn wo-btn-primary wo-px-s2-py-s3 wo-fs-meta">
-          Weight
-        </button>
-        <button onclick="showChart('reps')" id="btn-reps" class="wo-btn wo-px-s2-py-s3 wo-fs-meta">
-          Reps
-        </button>
-        <button onclick="showChart('volume')" id="btn-volume" class="wo-btn wo-px-s2-py-s3 wo-fs-meta">
-          Volume
-        </button>
-      </div>
+<section class="rk-sec">
+  <h2 class="rk-group">trainings</h2>
+  <ul class="rk-rows">
+    {% for training in trainings %}
+    <li><b>{{ training.date }}</b><span class="rk-meta">{{ training.sets }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
 
-      <!-- Chart Container -->
-      <div>
-        <canvas id="progressionChart"></canvas>
-      </div>
-    </div>
-
-    <!-- Personal Records Summary -->
-    <div class="wo-section">
-      <h3 class="wo-title wo-mb-s3">
-        Personal Records
-      </h3>
-      <div class="wo-cols wo-cols--3">
-        <div>
-          <div class="wo-text-center">
-            <div class="wo-label">Max Weight</div>
-            <div class="wo-num wo-fs-title wo-color-pr" id="max-weight">-</div>
-          </div>
-        </div>
-        <div>
-          <div class="wo-text-center">
-            <div class="wo-label">Max Reps</div>
-            <div class="wo-num wo-fs-title wo-color-pr" id="max-reps">-</div>
-          </div>
-        </div>
-        <div>
-          <div class="wo-text-center">
-            <div class="wo-label">Max Volume</div>
-            <div class="wo-num wo-fs-title wo-color-pr" id="max-volume">-</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Recent Sets Table -->
-    <div class="wo-section">
-      <h3 class="wo-title wo-mb-s3">Recent Sets</h3>
-      <div>
-        {% for data in progression_data %}
-          <div class="wo-row">
-            <div class="is-flex is-align-items-center is-gap-3">
-              <div class="wo-set-num">{{ data.set_number }}</div>
-              <div>
-                <div class="wo-meta">
-                  {% match data.weight %}
-                    {% when Some with (weight) %}
-                      {{ weight }}kg × {{ data.reps }}
-                    {% when None %}
-                      Bodyweight × {{ data.reps }}
-                  {% endmatch %}
-                </div>
-                {% match data.volume %}
-                  {% when Some with (volume) %}
-                    <div class="wo-label">Volume: {{ volume }}kg</div>
-                  {% when None %}
-                {% endmatch %}
-              </div>
-            </div>
-            <div class="wo-label">
-              {{ data.date }}
-            </div>
-          </div>
-        {% endfor %}
-      </div>
-    </div>
-  {% endif %}
-
-</div>
-
-<!-- Chart.js Library -->
-<script src="/static/js/chart.umd.min.js"></script>
-
-<script>
-  const progressionData = {{ progression_data_json|safe }};
-  progressionData.reverse();
-
-  const weights = progressionData.filter(d => d.weight !== null).map(d => d.weight);
-  const reps = progressionData.map(d => d.reps);
-  const volumes = progressionData.filter(d => d.volume !== null).map(d => d.volume);
-
-  if (weights.length > 0) {
-    document.getElementById('max-weight').textContent = Math.max(...weights) + 'kg';
-  }
-  document.getElementById('max-reps').textContent = Math.max(...reps);
-  if (volumes.length > 0) {
-    document.getElementById('max-volume').textContent = Math.max(...volumes).toFixed(1) + 'kg';
-  }
-
-  const ctx = document.getElementById('progressionChart').getContext('2d');
-  let currentChart = null;
-
-  // Farben aus den Design-Tokens lesen, damit style.css die einzige Quelle bleibt
-  const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const COLORS = {
-    accent: token('--wo-accent'),
-    ok:     token('--wo-ok'),
-    pr:     token('--wo-pr'),
-    line:   token('--wo-line-strong'),
-    mute:   token('--wo-text-mute'),
-    text:   token('--wo-text'),
-    bg:     token('--wo-bg'),
+<script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
+<script type="module">
+  const data = JSON.parse(document.getElementById('chart-data').textContent);
+  const draw = (panel) => {
+    const el = panel.querySelector('.wo-chart');
+    if (el.classList.contains('rk-chart')) return;
+    const facet = data.facets.find((f) => f.key === el.dataset.facet);
+    Rekta.chart(el, { type: 'bars', labels: data.labels, unit: facet.unit, series: [{ label: facet.title, values: facet.values }] });
   };
-
-  const chartConfig = {
-    type: 'line',
-    options: {
-      responsive: true,
-      maintainAspectRatio: true,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: COLORS.bg,
-          padding: 12,
-          titleColor: COLORS.text,
-          bodyColor: COLORS.text,
-          borderColor: COLORS.accent,
-          borderWidth: 1
-        }
-      },
-      scales: {
-        x: { ticks: { color: COLORS.mute }, grid: { color: COLORS.line } },
-        y: { ticks: { color: COLORS.mute }, grid: { color: COLORS.line }, beginAtZero: true }
-      }
-    }
-  };
-
-  function showChart(type) {
-    document.querySelectorAll('button[id^="btn-"]').forEach(btn => {
-      btn.classList.remove('wo-btn-primary');
-    });
-    document.getElementById('btn-' + type).classList.add('wo-btn-primary');
-
-    if (currentChart) currentChart.destroy();
-
-    let labels = progressionData.map((d, i) => `Set ${i + 1}`);
-
-    // Immer nur eine Reihe sichtbar, also immer dieselbe Farbe. Rot, Grün und
-    // Gelb sind Zuständen vorbehalten und taugen nicht als Serienfarben.
-    const color = COLORS.text;
-    const series = {
-      weight: { data: progressionData.map(d => d.weight), label: 'Weight (kg)' },
-      reps:   { data: progressionData.map(d => d.reps),   label: 'Reps' },
-      volume: { data: progressionData.map(d => d.volume), label: 'Volume (kg)' },
-    }[type];
-    const { data, label } = series;
-
-    currentChart = new Chart(ctx, {
-      ...chartConfig,
-      data: {
-        labels: labels,
-        datasets: [{
-          label: label,
-          data: data,
-          borderColor: color,
-          backgroundColor: color + '20',
-          borderWidth: 2,
-          fill: true,
-          tension: 0.4,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: color,
-          pointBorderColor: COLORS.text,
-          pointBorderWidth: 2
-        }]
-      }
-    });
-  }
-
-  showChart('weight');
+  const open = (tab) => draw(document.getElementById(tab.getAttribute('aria-controls')));
+  const pivot = Rekta.pivot(document.getElementById('facets'), {
+    onSelect(_, tab) {
+      open(tab);
+      history.replaceState(null, '', '?facet=' + tab.dataset.facet);
+    },
+  });
+  const wanted = document.getElementById('tab-' + new URLSearchParams(location.search).get('facet'));
+  if (wanted) pivot.select(wanted.dataset.facet, { silent: true });
+  open(wanted || document.querySelector('#facets [role=tab]'));
 </script>
-
+{% endif %}
 {% endblock %}

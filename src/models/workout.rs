@@ -34,6 +34,16 @@ impl ScheduleType {
     }
 }
 
+pub const WEEKDAYS: [(i32, &str); 7] = [
+    (1, "Montag"),
+    (2, "Dienstag"),
+    (3, "Mittwoch"),
+    (4, "Donnerstag"),
+    (5, "Freitag"),
+    (6, "Samstag"),
+    (0, "Sonntag"),
+];
+
 // a single workout
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Workout {
@@ -97,19 +107,20 @@ impl Workout {
     }
 
     pub fn day_name(&self) -> Option<String> {
-        self.schedule_day.map(|day| {
-            match day {
-                0 => "Sonntag",
-                1 => "Montag",
-                2 => "Dienstag",
-                3 => "Mittwoch",
-                4 => "Donnerstag",
-                5 => "Freitag",
-                6 => "Samstag",
-                _ => "Unknown",
-            }
-            .to_string()
-        })
+        let day = self.schedule_day?;
+        WEEKDAYS.iter().find(|(number, _)| *number == day).map(|(_, name)| name.to_string())
+    }
+
+    pub fn schedule_display(&self) -> String {
+        if self.is_active == Some(false) {
+            return "stillgelegt".into();
+        }
+        match self.schedule_type.as_str() {
+            "weekly" => self.day_name().unwrap_or("wöchentlich".into()),
+            "rotation" => "im Wechsel".into(),
+            "disabled" => "pausiert".into(),
+            _ => "frei".into(),
+        }
     }
 
     pub fn is_scheduled_today(&self) -> bool {
@@ -207,7 +218,7 @@ where
 }
 
 /// `serde(flatten)` reicht Formularwerte als Text durch, i32 liest das nicht von selbst.
-fn required_number<'de, D>(deserializer: D) -> Result<i32, D::Error>
+pub fn required_number<'de, D>(deserializer: D) -> Result<i32, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -218,16 +229,16 @@ impl PlanTargetForm {
     /// Prüfen und vereinheitlichen: ein einzelner Wert gilt als "genau so viele".
     pub fn checked(mut self) -> Result<Self, String> {
         if !(1..=50).contains(&self.target_sets) {
-            return Err("Target sets must be between 1 and 50".into());
+            return Err("Die Sätze müssen zwischen 1 und 50 liegen.".into());
         }
         if self.target_weight.is_some_and(|w| !(0.0..=1000.0).contains(&w)) {
-            return Err("Weight must be between 0 and 1000 kg".into());
+            return Err("Das Gewicht muss zwischen 0 und 1000 kg liegen.".into());
         }
         let (min, max) = (self.rep_min.or(self.rep_max), self.rep_max.or(self.rep_min));
         if let (Some(min), Some(max)) = (min, max)
             && !(1 <= min && min <= max && max <= 3600)
         {
-            return Err("Target must be a range between 1 and 3600, smaller number first".into());
+            return Err("Das Ziel muss zwischen 1 und 3600 liegen, die kleinere Zahl zuerst.".into());
         }
         (self.rep_min, self.rep_max) = (min, max);
         self.notes = self.notes.filter(|n| !n.trim().is_empty());
@@ -304,13 +315,13 @@ mod tests {
         );
 
         workout.schedule_day = Some(7);
-        assert_eq!(workout.day_name(), Some("Unknown".to_string()));
+        assert_eq!(workout.day_name(), None);
 
         workout.schedule_day = Some(-1);
-        assert_eq!(workout.day_name(), Some("Unknown".to_string()));
+        assert_eq!(workout.day_name(), None);
 
         workout.schedule_day = Some(100);
-        assert_eq!(workout.day_name(), Some("Unknown".to_string()));
+        assert_eq!(workout.day_name(), None);
     }
 
     #[test]

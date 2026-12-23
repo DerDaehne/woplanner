@@ -1,105 +1,73 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{% block title %}WOPlanner{% endblock %}</title>
+<html lang="de" data-accent="teal">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}WOPlanner{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon-96x96.png">
+  <link rel="apple-touch-icon" href="/static/icon-180x180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WOPlanner">
+  <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1916" media="(prefers-color-scheme: dark)">
+  <meta name="format-detection" content="telephone=no">
+  {% let v = crate::templates::asset_version() %}
+  <link rel="stylesheet" href="/static/rekta/rekta.tokens.css?v={{ v }}">
+  <link rel="stylesheet" href="/static/rekta/rekta.fonts.css?v={{ v }}">
+  <link rel="stylesheet" href="/static/rekta/rekta.css?v={{ v }}">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/htmx.min.js"></script>
+  <script src="/static/rekta/rekta.global.js?v={{ v }}"></script>
+  <script src="/static/rekta/rekta.strings.de.global.js?v={{ v }}"></script>
+  <!-- Vor dem ersten Bild, sonst blitzt das falsche Farbschema auf. -->
+  <script>Rekta.prefs.restore()</script>
+  <script src="/static/js/app.js?v={{ v }}" defer></script>
+</head>
+<body class="rk wo-app">
+  {% include "icons.html" %}
 
-    <!-- PWA Manifest -->
-    <link rel="manifest" href="/static/manifest.json">
-    
-    <!-- iOS PWA Support -->
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="WOPlanner">
-    <link rel="apple-touch-icon" href="/static/icon-180x180.png">
-    
-    <!-- Android PWA Support -->
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#000000">
-
-    <meta name="format-detection" content="telephone=no">
-
-    <script src="/static/js/htmx.min.js"></script>
-
-    <link rel="stylesheet" href="/static/css/bulma.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
-
-  </head>
-
-<body>
-    {% include "icons.html" %}
-
-    <!-- Top Bar -->
-    <div class="wo-page wo-pt-s5 wo-pb-s4">
-      <div class="is-flex is-justify-content-space-between is-align-items-center">
-        <!-- Marke, keine Überschrift: die h1 gehört dem Seiteninhalt -->
-        <a href="/dashboard" class="wo-tap is-size-4 has-text-weight-bold wo-color-text wo-no-underline">
-          WO<span class="wo-color-text-mute">Planner</span>
-        </a>
-
-        <!-- Nur der Name. Der Nutzerwechsel hat genau einen Einstieg: den
-             Dock-Eintrag „Profile". Der frühere Knopf hier daneben war der
-             zweite Weg zur selben Sache, und der „Get Started"-Knopf ohne
-             Sitzung zeigte auf /users — die Seite, auf der man bereits stand. -->
-        {% match current_user %}
-          {% when Some with (user) %}
-            <div class="wo-color-text-mute wo-fs-body">{{ user.name }}</div>
-          {% when None %}
-        {% endmatch %}
-      </div>
-    </div>
-
-    <!-- Main Content -->
-    <main class="wo-page">
+  <main class="rk-place">
+    {% if current_user.is_some() %}
+    <nav class="rk-pivot rk-pivot--nav" aria-label="orte">
+      <a href="/dashboard">start</a>
+      <a href="/workouts">pläne</a>
+      <a href="/exercises">übungen</a>
+      <a href="/history">verlauf</a>
+      <a href="/users">profil</a>
+    </nav>
+    {% endif %}
+    {% block place %}{% endblock %}
+    <div class="wo-page">
       {% block content %}{% endblock %}
-    </main>
-    
-    <!-- Toast Container -->
-    <div id="toast-container" class="wo-toasts"></div>
-    
-    <!-- Dock Navigation -->
-    {% match current_user %}
-      {% when Some with (_user) %}
-        <nav class="wo-dock">
-          {% if is_dashboard == false %}
-            <a href="/dashboard" class="wo-dock-item">
-              <svg class="wo-icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>
-              <div class="wo-dock-label">Back</div>
-            </a>
-          {% endif %}
+    </div>
+  </main>
 
-          <a href="/exercises" class="wo-dock-item">
-            <svg class="wo-icon" aria-hidden="true"><use href="#i-book"/></svg>
-            <div class="wo-dock-label">Exercises</div>
-          </a>
+  <div class="rk-toasts" role="status" aria-atomic="false" id="toasts"></div>
 
-          <a href="/workouts" class="wo-dock-item">
-            <svg class="wo-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>
-            <div class="wo-dock-label">Workouts</div>
-          </a>
-
-          <a href="/history" class="wo-dock-item">
-            <svg class="wo-icon" aria-hidden="true"><use href="#i-chart"/></svg>
-            <div class="wo-dock-label">History</div>
-          </a>
-
-          <!-- /settings existiert nicht und lieferte 404 als rohes JSON. -->
-          <a href="/users" class="wo-dock-item">
-            <svg class="wo-icon" aria-hidden="true"><use href="#i-user"/></svg>
-            <div class="wo-dock-label">Profile</div>
-          </a>
-        </nav>
-        <script>
-          // Aktiven Dock-Eintrag markieren — .wo-dock-item[aria-current="page"] färbt ihn ein.
-          document.querySelectorAll('.wo-dock-item').forEach(function (a) {
-            if (location.pathname.startsWith(a.getAttribute('href'))) {
-              a.setAttribute('aria-current', 'page');
-            }
-          });
-        </script>
-      {% when None %}
-      {% endmatch %}
-
-  </body>
+  {% if current_user.is_some() %}
+  <div class="rk-appbar" id="bar" role="region" aria-label="leiste">
+    {% block back %}{% endblock %}
+    <nav class="rk-ab-places" aria-label="orte">
+      <a class="rk-ab" href="/dashboard"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-home"/></svg><span>start</span></a>
+      <a class="rk-ab" href="/workouts"><svg class="rk-icon" aria-hidden="true"><use href="#wo-i-dumbbell"/></svg><span>pläne</span></a>
+      <a class="rk-ab" href="/exercises"><svg class="rk-icon" aria-hidden="true"><use href="#wo-i-book"/></svg><span>übungen</span></a>
+      <a class="rk-ab" href="/history"><svg class="rk-icon" aria-hidden="true"><use href="#wo-i-chart"/></svg><span>verlauf</span></a>
+      <a class="rk-ab" href="/users"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-user"/></svg><span>profil</span></a>
+    </nav>
+    <button class="rk-ab rk-ab-more" type="button" hidden><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-more"/></svg><span>mehr</span></button>
+  </div>
+  <script>
+    // Den Ort markieren, in dem man ist. Das Training gehört zu den Plänen.
+    (function () {
+      var path = location.pathname.replace(/^\/live-training/, '/workouts');
+      document.querySelectorAll('.rk-pivot--nav > a, .rk-ab-places > a').forEach(function (a) {
+        if (path.startsWith(a.getAttribute('href'))) a.setAttribute('aria-current', 'page');
+      });
+    })();
+  </script>
+  {% endif %}
+</body>
 </html>

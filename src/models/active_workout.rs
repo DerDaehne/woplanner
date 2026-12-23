@@ -109,7 +109,7 @@ impl WorkoutExerciseDetail {
 
     /// Gewicht als Wert für ein Eingabefeld, leer bei Körpergewicht.
     pub fn weight_input(&self) -> String {
-        self.target_weight.map(|w| w.to_string()).unwrap_or_default()
+        self.target_weight.map(crate::training::kg).unwrap_or_default()
     }
 
     pub fn rep_min_input(&self) -> String {
@@ -127,30 +127,45 @@ impl WorkoutExerciseDetail {
         Some(if min == max { format!("{min}{unit}") } else { format!("{min}–{max}{unit}") })
     }
 
+    /// "3 Sätze · 12,5 kg · 8–12"
+    pub fn plan_display(&self) -> String {
+        let sets = if self.target_sets == 1 { "1 Satz".to_string() } else { format!("{} Sätze", self.target_sets) };
+        let weight = self.target_weight.map_or("Körpergewicht".to_string(), |w| format!("{} kg", crate::training::kg(w)));
+        [Some(sets), Some(weight), self.target_display()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
+
     pub fn youtube_embed_id(&self) -> Option<String> {
         youtube_embed_id(self.exercise_video_url.as_ref()?)
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ActiveWorkoutView {
-    pub active_workout: ActiveWorkout,
-    pub workout_name: String,
-    pub total_sets_completed: i32,
-    pub current_exercise: Option<WorkoutExerciseDetail>,
-    pub progress_percent: f32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct CompletedSetDetail {
     pub id: String,
-    pub set_number: i32,
     pub weight: Option<f32>,
     pub reps: i32,
+    pub measure: String,
     pub notes: Option<String>,
-    pub completed_at: String,
-    pub exercise_name: String,
-    pub exercise_instructions: String,
+}
+
+impl CompletedSetDetail {
+    pub fn is_timed(&self) -> bool {
+        self.measure == "seconds"
+    }
+
+    pub fn weight_input(&self) -> String {
+        self.weight.map(crate::training::kg).unwrap_or_default()
+    }
+
+    /// "12,5 kg × 8", "10 Wdh." oder "45 s".
+    pub fn display(&self) -> String {
+        match (self.weight, self.is_timed()) {
+            (Some(weight), true) => format!("{} kg × {} s", crate::training::kg(weight), self.reps),
+            (Some(weight), false) => format!("{} kg × {}", crate::training::kg(weight), self.reps),
+            (None, true) => format!("{} s", self.reps),
+            (None, false) => format!("{} Wdh.", self.reps),
+        }
+    }
 }
 
 /// Trainingsdauer für die Anzeige, oder `None` wenn sie nichts aussagt.
@@ -166,8 +181,8 @@ pub fn duration_display(total_minutes: i32) -> Option<String> {
     const MAX_PLAUSIBLE_MINUTES: i32 = 24 * 60;
     match total_minutes {
         m if m <= 0 || m > MAX_PLAUSIBLE_MINUTES => None,
-        m if m < 60 => Some(format!("{}m", m)),
-        m => Some(format!("{}h {}m", m / 60, m % 60)),
+        m if m < 60 => Some(format!("{m} min")),
+        m => Some(format!("{} h {} min", m / 60, m % 60)),
     }
 }
 
@@ -205,12 +220,9 @@ impl CompletedWorkout {
         }
     }
 
+    #[allow(dead_code)]
     pub fn duration_display(&self) -> Option<String> {
         duration_display(self.total_duration_minutes)
-    }
-
-    pub fn notes_display(&self) -> Option<&str> {
-        notes_display(&self.notes)
     }
 
     #[allow(dead_code)]
@@ -244,9 +256,9 @@ impl ActiveWorkout {
 
     pub fn duration_display(&self) -> String {
         match self.duration_minutes() {
-            Some(mins) if mins < 60 => format!("{}m", mins),
-            Some(mins) => format!("{}h {}m", mins / 60, mins % 60),
-            None => "0m".to_string(),
+            Some(mins) if mins < 60 => format!("{mins} min"),
+            Some(mins) => format!("{} h {} min", mins / 60, mins % 60),
+            None => "0 min".to_string(),
         }
     }
 }
@@ -299,11 +311,34 @@ pub struct StartWorkoutForm {
 
 #[derive(Debug, Deserialize)]
 pub struct CompleteSetForm {
-    pub exercise_id: String,
+    /// Zeile in workout_exercises.
+    pub entry_id: String,
+    #[serde(flatten)]
+    pub set: SetForm,
+}
+
+/// Was ein Satz enthält, beim Eintragen und beim Korrigieren.
+#[derive(Debug, Deserialize)]
+pub struct SetForm {
     #[serde(default, deserialize_with = "weight_field")]
     pub weight: Option<f32>,
+    #[serde(deserialize_with = "crate::models::workout::required_number")]
     pub reps: i32,
     pub notes: Option<String>,
+}
+
+impl SetForm {
+    pub fn checked(mut self, timed: bool) -> Result<Self, String> {
+        let (unit, max) = if timed { ("Sekunden", 3600) } else { ("Wiederholungen", 100) };
+        if !(1..=max).contains(&self.reps) {
+            return Err(format!("{unit} müssen zwischen 1 und {max} liegen."));
+        }
+        if self.weight.is_some_and(|w| !(0.0..=1000.0).contains(&w)) {
+            return Err("Das Gewicht muss zwischen 0 und 1000 kg liegen.".into());
+        }
+        self.notes = self.notes.filter(|n| !n.trim().is_empty());
+        Ok(self)
+    }
 }
 
 /// Gewicht aus einem Formularfeld: Komma oder Punkt, leer und 0 heißen
@@ -315,7 +350,7 @@ pub fn parse_weight(raw: &str) -> Result<Option<f32>, String> {
     }
     match raw.parse::<f32>() {
         Ok(weight) if weight.is_finite() => Ok(Some(weight).filter(|w| *w != 0.0)),
-        _ => Err(format!("'{raw}' is not a weight")),
+        _ => Err(format!("„{raw}“ ist kein Gewicht.")),
     }
 }
 
@@ -500,7 +535,7 @@ mod tests {
             notes: None,
             created_at: "2025-01-01T12:45:00Z".to_string(),
         };
-        assert_eq!(workout.duration_display().as_deref(), Some("45m"));
+        assert_eq!(workout.duration_display().as_deref(), Some("45 min"));
     }
 
     #[test]
@@ -517,7 +552,7 @@ mod tests {
             notes: None,
             created_at: "2025-01-01T14:30:00Z".to_string(),
         };
-        assert_eq!(workout.duration_display().as_deref(), Some("2h 30m"));
+        assert_eq!(workout.duration_display().as_deref(), Some("2 h 30 min"));
     }
 
     #[test]
@@ -534,7 +569,7 @@ mod tests {
             notes: None,
             created_at: "2025-01-01T13:00:00Z".to_string(),
         };
-        assert_eq!(workout.duration_display().as_deref(), Some("1h 0m"));
+        assert_eq!(workout.duration_display().as_deref(), Some("1 h 0 min"));
     }
 
     #[test]
@@ -606,7 +641,7 @@ mod tests {
 
         let display = active_workout.duration_display();
         // Should be around 45 minutes (allowing for test execution time)
-        assert!(display.contains("45m") || display.contains("44m") || display.contains("46m"));
+        assert!(display.contains("45 min") || display.contains("44 min") || display.contains("46 min"));
     }
 
     #[test]
@@ -623,7 +658,7 @@ mod tests {
         };
 
         let display = active_workout.duration_display();
-        assert!(display.contains("2h") && display.contains("30m") || display.contains("2h 29m"));
+        assert!(display == "2 h 30 min" || display == "2 h 29 min");
     }
 
     #[test]
@@ -636,7 +671,7 @@ mod tests {
             created_at: "invalid-timestamp".to_string(),
         };
 
-        assert_eq!(active_workout.duration_display(), "0m");
+        assert_eq!(active_workout.duration_display(), "0 min");
     }
 
     #[test]

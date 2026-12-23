@@ -1,103 +1,21 @@
 {% extends "base.html" %}
-
 {% block title %}{{ workout.workout_name }} - WOPlanner{% endblock %}
-
+{% block back %}<a class="rk-ab rk-ab-back" aria-label="zurück" href="/history"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-back"/></svg><span>zurück</span></a>{% endblock %}
 {% block content %}
-<div>
-  
-  <!-- Back Button -->
-  <a href="/history" class="wo-tap is-gap-2 wo-color-text-dim wo-no-underline wo-mb-s4">
-    <span>←</span>
-    <span>Back to History</span>
-  </a>
-
-  <!-- Workout Header -->
-  <div class="wo-section">
-    <h1 class="wo-title wo-mb-s2">{{ workout.workout_name }}</h1>
-    <p class="wo-label wo-mb-s4">{{ workout.completed_date_display() }}</p>
-
-    <!-- Stats Grid -->
-    <div class="wo-cols">
-      {% match workout.duration_display() %}
-        {% when Some with (duration) %}
-          <div>
-            <div class="wo-text-center">
-              <div class="wo-num wo-fs-title">{{ duration }}</div>
-              <div class="wo-label">Duration</div>
-            </div>
-          </div>
-        {% when None %}
-      {% endmatch %}
-      <div>
-        <div class="wo-text-center">
-          <div class="wo-num wo-fs-title">{{ workout.total_sets }}</div>
-          <div class="wo-label">Total Sets</div>
-        </div>
-      </div>
-      <div>
-        <div class="wo-text-center">
-          <div class="wo-num wo-fs-title wo-color-text">{{ workout.total_volume_kg as i32 }}</div>
-          <div class="wo-label">Volume (kg)</div>
-        </div>
-      </div>
-      <div>
-        <div class="wo-text-center">
-          <div class="wo-num wo-fs-title">{{ exercises.len() }}</div>
-          <div class="wo-label">Exercises</div>
-        </div>
-      </div>
-    </div>
-
-    {% match workout.notes_display() %}
-      {% when Some with (notes) %}
-        <div class="wo-divider-top">
-          <div class="wo-label">Workout Notes</div>
-          <p class="wo-note">{{ notes }}</p>
-        </div>
-      {% when None %}
-    {% endmatch %}
-  </div>
-
-  <!-- Exercises and Sets -->
-  <div>
-    {% for exercise in exercises %}
-      <div class="wo-section">
-        <h2 class="wo-title wo-mb-s3">{{ exercise.exercise_name }}</h2>
-
-        <div>
-          {% for set in exercise.sets %}
-            <div class="wo-row">
-              <div class="is-flex is-align-items-center is-gap-3">
-                <div class="wo-set-num">{{ set.set_number }}</div>
-                <div>
-                  <div class="wo-meta">
-                    {{ set.weight_display() }} × {{ set.amount_display() }}
-                  </div>
-                  {% match set.notes %}
-                    {% when Some with (notes) %}
-                      <div class="wo-label wo-mt-s1">{{ notes }}</div>
-                    {% when None %}
-                  {% endmatch %}
-                </div>
-              </div>
-              {% match set.weight %}
-                {% when Some with (weight) %}
-                  <div class="wo-label">
-                    {{ (weight * set.reps as f32) as i32 }}kg
-                  </div>
-                {% when None %}
-              {% endmatch %}
-            </div>
-          {% endfor %}
-        </div>
-
-        <!-- Exercise Summary -->
-        <div class="wo-divider-top wo-flex-between wo-fs-meta">
-          <span class="wo-color-text-dim">Total Sets:</span>
-          <span class="wo-color-text-bold">{{ exercise.sets.len() }}</span>
-        </div>
-      </div>
+<section class="rk-sec">
+  <p class="rk-kicker">{{ workout.date_display() }}</p>
+  <h1 class="rk-title">{{ workout.workout_name }}</h1>
+  <p class="rk-facts">{{ workout.facts_without_date() }}</p>
+  {% if let Some(notes) = workout.notes_display() %}<div class="rk-statement"><p class="rk-kicker">notiz</p><p>{{ notes }}</p></div>{% endif %}
+</section>
+{% for exercise in exercises %}
+<section class="rk-sec">
+  <h2 class="rk-group">{{ exercise.exercise_name }}</h2>
+  <ul class="rk-rows">
+    {% for set in exercise.sets %}
+    <li><span>{{ set.display() }}{% if let Some(notes) = set.notes %} <span class="rk-facts">{{ notes }}</span>{% endif %}</span></li>
     {% endfor %}
-  </div>
-</div>
+  </ul>
+</section>
+{% endfor %}
 {% endblock %}
