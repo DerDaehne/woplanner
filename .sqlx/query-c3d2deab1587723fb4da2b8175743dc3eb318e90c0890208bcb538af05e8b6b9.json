@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at\n           FROM completed_sets WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "active_workout_id",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "exercise_id",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "workout_exercise_id",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "set_number",
+        "ordinal": 4,
+        "type_info": "Integer"
+      },
+      {
+        "name": "weight",
+        "ordinal": 5,
+        "type_info": "Float"
+      },
+      {
+        "name": "reps",
+        "ordinal": 6,
+        "type_info": "Integer"
+      },
+      {
+        "name": "notes",
+        "ordinal": 7,
+        "type_info": "Text"
+      },
+      {
+        "name": "completed_at",
+        "ordinal": 8,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_at",
+        "ordinal": 9,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "c3d2deab1587723fb4da2b8175743dc3eb318e90c0890208bcb538af05e8b6b9"
+}

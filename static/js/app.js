@@ -8,8 +8,44 @@ const toasts = Rekta.toaster(document.getElementById('toasts'));
 // Knöpfe mit data-open öffnen ihr Blatt.
 document.addEventListener('click', (e) => {
   const opener = e.target.closest('[data-open]');
-  if (opener) document.getElementById(opener.dataset.open).showModal();
+  if (!opener) return;
+  const dialog = document.getElementById(opener.dataset.open);
+  Rekta.sheet(dialog, { dirty: () => changed(dialog.querySelector('form:not([method=dialog])')) });
+  dialog.showModal();
 });
+
+// Steht etwas anderes im Formular als beim Laden?
+function changed(form) {
+  return [...form.elements].some((field) => {
+    if (field.hidden || field.type === 'hidden') return false;
+    if (field.type === 'radio' || field.type === 'checkbox') return field.checked !== field.defaultChecked;
+    if (field.options) {
+      const start = [...field.options].findIndex((option) => option.defaultSelected);
+      return field.selectedIndex !== Math.max(start, 0);
+    }
+    return 'defaultValue' in field && field.value !== field.defaultValue;
+  });
+}
+
+// Solange eine Anfrage läuft, nimmt der Knopf keinen zweiten Druck an. Führt die
+// Antwort auf eine andere Seite, bleibt er gesperrt, bis sie da ist.
+document.addEventListener('htmx:beforeRequest', (e) => {
+  const { elt, xhr, requestConfig } = e.detail;
+  const button = elt.matches('form') ? requestConfig.triggeringEvent?.submitter : elt;
+  if (!button?.matches('.rk-btn:not(.rk-btn--icon)')) return;
+  Rekta.pending(button, new Promise((done) => {
+    xhr.addEventListener('loadend', () => {
+      if (xhr.status < 400 && xhr.getResponseHeader('HX-Redirect')) addEventListener('pagehide', done, { once: true });
+      else done();
+    });
+  }));
+});
+
+// Sätze im Training: wegwischen oder Entf, danach „rückgängig“ auf der neuen Seite.
+const sets = document.getElementById('sets');
+if (sets) Rekta.removable(sets, { onRemove: (item) => { item.hidden = true; htmx.ajax('POST', item.dataset.remove, { source: sets, swap: 'none' }); } });
+const removed = document.querySelector('[data-undo]');
+if (removed) toasts.show(removed.textContent, { windowMs: 8000, undo: () => htmx.ajax('POST', removed.dataset.undo, { swap: 'none' }) });
 
 // Rückfrage im Stil der App statt window.confirm().
 document.addEventListener('htmx:confirm', (e) => {

@@ -16,20 +16,16 @@
 
   {% if let Some(rest) = rest %}
   <div class="wo-rest" id="rest" data-left="{{ rest.seconds_left }}" data-set="{{ rest.set_id }}" hidden>
-    <span><span class="rk-kicker">pause</span><br><span class="wo-rest-time" role="timer">0:00</span></span>
+    <span><span class="rk-kicker">pause</span><br><span class="rk-hero" role="timer">0:00</span></span>
     <span class="rk-actions"><button class="rk-btn" type="button" id="rest-more">+30 s</button><button class="rk-btn rk-btn--quiet" type="button" id="rest-skip">überspringen</button></span>
   </div>
   {% endif %}
 
   {% if let Some(entry) = current %}
+  {% if let Some(notes) = entry.plan.notes %}<p>{{ notes }}</p>{% endif %}
   {% if let Some(next) = next_set %}
-  <div class="rk-statement">
-    <p class="rk-kicker">vorschlag</p>
-    <p>{{ next.suggestion }}</p>
-    <p class="rk-facts">{{ next.reason }}</p>
-    {% if let Some(last) = next.last_time %}<p class="rk-facts">Letztes Mal {{ last }}</p>{% endif %}
-    {% if let Some(notes) = entry.plan.notes %}<p class="rk-facts">{{ notes }}</p>{% endif %}
-  </div>
+  {% if let Some(last) = next.last_time %}<p class="rk-facts">Letztes Mal {{ last }}</p>{% endif %}
+  <details {% if next.fewer_sets %}open{% endif %}><summary>warum {{ next.suggestion }}</summary><p>{{ next.reason }}</p></details>
   {% endif %}
 
   <form class="wo-form" id="set-form" hx-post="/live-training/{{ training.id }}/sets" hx-swap="none">
@@ -44,11 +40,7 @@
         <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps" name="reps" min="1" max="{% if entry.plan.is_timed() %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ reps_prefill }}"><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
       </div>
     </div>
-    <div class="rk-field">
-      <label class="rk-label" for="notes">notiz <span class="rk-optional">(freiwillig)</span></label>
-      <input class="rk-input" id="notes" name="notes" autocomplete="off">
-    </div>
-    <p class="rk-actions"><button class="rk-btn rk-btn--primary">{% if entry.is_done() %}zusatzsatz fertig{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }} fertig{% endif %}</button></p>
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary" data-rk-pending-label="speichert …">{% if entry.is_done() %}zusatzsatz fertig{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }} fertig{% endif %}</button></p>
   </form>
   {% else %}
   <p>{{ sets_done }} Sätze in {{ training.duration_display() }}. Für einen Zusatzsatz wähle unten eine Übung.</p>
@@ -59,9 +51,9 @@
 {% if !sets.is_empty() %}
 <section class="rk-sec">
   <h2 class="rk-group">sätze heute</h2>
-  <ol class="rk-rows">
+  <ol class="rk-rows" id="sets">
     {% for set in sets %}
-    <li class="wo-entry">
+    <li class="wo-entry" data-remove="/live-training/{{ training.id }}/sets/{{ set.id }}/delete">
       <span><b>{{ set.display() }}</b>{% if let Some(notes) = set.notes %}<span class="rk-facts">{{ notes }}</span>{% endif %}</span>
       <button class="rk-btn rk-btn--icon rk-btn--quiet" type="button" data-open="set-{{ set.id }}" aria-label="satz {{ loop.index }} ändern"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-edit"/></svg></button>
     </li>
@@ -128,13 +120,14 @@
     </div>
     <p class="rk-actions">
       <button class="rk-btn rk-btn--primary">speichern</button>
-      <button class="rk-btn" type="button" data-status="error" hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}/delete" hx-swap="none" hx-confirm="Diesen Satz löschen?" data-confirm-ok="löschen">löschen</button>
+      <button class="rk-btn" type="button" hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}/delete" hx-swap="none">löschen</button>
     </p>
   </form>
   {% include "sheet_close.html" %}
 </dialog>
 {% endfor %}
 
+{% if let Some(removed) = removed_set %}<div hidden data-undo="/live-training/{{ training.id }}/sets/restore">{{ removed }} gelöscht</div>{% endif %}
 {% if rest.is_some() %}
 <script type="module">
   // Die Uhr rechnet aus dem Endzeitpunkt, nicht aus gezählten Takten: so
@@ -147,12 +140,13 @@
   let end = known.set === box.dataset.set ? known.end : Date.now() + box.dataset.left * 1000;
   save();
   let running = end > Date.now();
+  let shown = '';
   function tick() {
     const left = Math.ceil((end - Date.now()) / 1000);
     box.hidden = left <= 0;
     if (left > 0) {
       const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      if (face.textContent !== text) face.textContent = text;
+      if (shown !== text) { shown = text; Rekta.roll(face, text); }
     } else if (running) {
       running = false;
       if (left > -3) navigator.vibrate?.([200, 100, 200]);

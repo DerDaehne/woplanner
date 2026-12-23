@@ -15,6 +15,8 @@ use tower_sessions::Session;
 pub struct HistoryListTemplate {
     pub current_user: Option<User>,
     pub workouts: Vec<CompletedWorkoutWithName>,
+    /// "18 Trainings · 11,8 t bewegt"
+    pub totals: String,
 }
 
 #[derive(Template)]
@@ -67,6 +69,15 @@ pub struct ExerciseWithSets {
     pub sets: Vec<CompletedSetDetail>,
 }
 
+fn totals(trainings: i32, volume_kg: f32) -> String {
+    let count = if trainings == 1 { "1 Training".into() } else { format!("{trainings} Trainings") };
+    match volume_kg {
+        v if v >= 1000.0 => format!("{count} · {} t bewegt", format!("{:.1}", v / 1000.0).replace('.', ",")),
+        v if v > 0.0 => format!("{count} · {v:.0} kg bewegt"),
+        _ => count,
+    }
+}
+
 async fn get_current_user(session: &Session, database_pool: &SqlitePool) -> Result<Option<User>, AppError> {
     if let Ok(Some(user_id)) = session.get::<String>("current_user_id").await {
         let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = ?", user_id)
@@ -104,7 +115,15 @@ pub async fn list_history(
     .fetch_all(&database_pool)
     .await?;
 
+    let sums = sqlx::query!(
+        r#"SELECT COUNT(*) as "trainings!: i32", COALESCE(SUM(total_volume_kg), 0.0) as "volume!: f32"
+           FROM completed_workouts WHERE user_id = ?"#,
+        current_user.id
+    )
+    .fetch_one(&database_pool)
+    .await?;
     let template = HistoryListTemplate {
+        totals: totals(sums.trainings, sums.volume),
         current_user: Some(current_user.clone()),
         workouts,
     };

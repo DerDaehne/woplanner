@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::models::{AddExerciseToWorkoutForm, CreateWorkoutForm, MoveExerciseForm, PlanTargetForm, UpdateWorkoutScheduleForm};
+use crate::models::{AddExerciseToWorkoutForm, CreateWorkoutForm, PlanOrderForm, PlanTargetForm, UpdateWorkoutScheduleForm};
 use crate::models::{Exercise, User, Workout, WorkoutExercise, WorkoutExerciseDetail};
 use crate::workout_yaml::{PlanExercise, WorkoutPlan, filename_for, from_yaml, to_yaml};
 use askama::Template;
@@ -576,31 +576,26 @@ pub async fn remove_plan_exercise(
     redirect_to_workout(&workout_id)
 }
 
-pub async fn move_plan_exercise(
-    Path((workout_id, entry_id)): Path<(String, String)>,
+pub async fn reorder_plan(
+    Path(workout_id): Path<String>,
     State(database_pool): State<SqlitePool>,
     session: Session,
-    Form(form): Form<MoveExerciseForm>,
+    Form(form): Form<PlanOrderForm>,
 ) -> Result<impl IntoResponse, AppError> {
     require_own_workout(&database_pool, &session, &workout_id).await?;
 
-    let mut order = plan_order(&database_pool, &workout_id).await?;
-    let from = order
-        .iter()
-        .position(|id| *id == entry_id)
-        .ok_or_else(|| AppError::NotFound("Diese Übung steht nicht im Plan.".into()))?;
-    let to = match form.direction.as_str() {
-        "up" => from.saturating_sub(1),
-        "down" => (from + 1).min(order.len() - 1),
-        _ => return Err(AppError::BadRequest("Direction must be 'up' or 'down'".to_string())),
-    };
-    order.swap(from, to);
+    let wanted: Vec<String> = form.order.split(',').map(String::from).collect();
+    let (mut known, mut given) = (plan_order(&database_pool, &workout_id).await?, wanted.clone());
+    known.sort();
+    given.sort();
+    if known != given {
+        return Err(AppError::BadRequest("Der Plan hat sich geändert. Lade die Seite neu.".into()));
+    }
 
     let mut tx = database_pool.begin().await?;
-    write_order(&mut tx, &order).await?;
+    write_order(&mut tx, &wanted).await?;
     tx.commit().await?;
-
-    redirect_to_workout(&workout_id)
+    Ok(Html(""))
 }
 
 async fn plan_order(database_pool: &SqlitePool, workout_id: &str) -> Result<Vec<String>, AppError> {
@@ -631,11 +626,17 @@ pub async fn update_workout_schedule(
 ) -> Result<impl IntoResponse, AppError> {
     require_own_workout(&database_pool, &session, &workout_id).await?;
 
+    // Ein Wochentag gilt nur für wöchentliche Pläne, dort ist er Pflicht.
+    let schedule_day = form.schedule_day.filter(|_| form.schedule_type == "weekly");
+    if form.schedule_type == "weekly" && schedule_day.is_none() {
+        return Err(AppError::BadRequest("Wähle einen Wochentag.".into()));
+    }
+
     let updated_at = chrono::Utc::now().to_rfc3339();
     sqlx::query!(
         "UPDATE workouts SET schedule_type = ?, schedule_day = ?, updated_at = ? WHERE id = ?",
         form.schedule_type,
-        form.schedule_day,
+        schedule_day,
         updated_at,
         workout_id
     )
@@ -690,7 +691,7 @@ pub fn router() -> Router<SqlitePool> {
         .route("/workouts/{id}/exercises", post(add_exercise_to_workout))
         .route("/workouts/{id}/exercises/{entry}", post(update_plan_exercise))
         .route("/workouts/{id}/exercises/{entry}/delete", post(remove_plan_exercise))
-        .route("/workouts/{id}/exercises/{entry}/move", post(move_plan_exercise))
+        .route("/workouts/{id}/order", post(reorder_plan))
         .route("/workouts/{id}/schedule", post(update_workout_schedule))
         .route("/workouts/{id}/toggle", post(toggle_workout_active))
 }
@@ -877,8 +878,10 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn moving_and_removing_keeps_positions_without_gaps(pool: SqlitePool) {
         let app = app_with_three_exercises(&pool).await;
-        app.post("/workouts/w/exercises/x3/move", "direction=up").await;
-        app.post("/workouts/w/exercises/we/move", "direction=up").await;
+        assert_eq!(app.post("/workouts/w/order", "order=we,x3,x2").await.status, 200);
+        for wrong in ["we,x3", "we,x3,x3", "we,x3,fremd"] {
+            assert_eq!(app.post("/workouts/w/order", &format!("order={wrong}")).await.status, 400);
+        }
         assert_eq!(order(&pool).await, [(1, "we".into()), (2, "x3".into()), (3, "x2".into())]);
         app.post("/workouts/w/exercises/we/delete", "").await;
         assert_eq!(order(&pool).await, [(1, "x3".into()), (2, "x2".into())]);
@@ -898,5 +901,7 @@ mod tests {
     async fn schedule_without_a_day_is_accepted(pool: SqlitePool) {
         let app = app_with_three_exercises(&pool).await;
         assert_eq!(app.post("/workouts/w/schedule", "schedule_type=rotation&schedule_day=").await.status, 200);
+        assert_eq!(app.post("/workouts/w/schedule", "schedule_type=weekly&schedule_day=").await.status, 400);
+        assert_eq!(app.post("/workouts/w/schedule", "schedule_type=weekly&schedule_day=3").await.status, 200);
     }
 }

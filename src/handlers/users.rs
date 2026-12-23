@@ -49,18 +49,6 @@ pub struct DashboardTemplate {
 pub struct DashboardStats {
     pub week_streak: usize,
     pub workouts_this_week: usize,
-    pub total_workouts: usize,
-    pub total_volume_kg: f32,
-}
-
-impl DashboardStats {
-    pub fn volume_display(&self) -> String {
-        if self.total_volume_kg >= 1000.0 {
-            format!("{:.1} t", self.total_volume_kg / 1000.0).replace('.', ",")
-        } else {
-            format!("{:.0} kg", self.total_volume_kg)
-        }
-    }
 }
 
 /// Der Plan, der laut Zeitplan dran ist.
@@ -248,19 +236,14 @@ pub async fn dashboard(
         None => String::new(),
     };
 
-    let finished = sqlx::query!(
-        r#"SELECT completed_at, total_volume_kg as "volume: f32" FROM completed_workouts WHERE user_id = ?"#,
-        user.id
-    )
-    .fetch_all(&database_pool)
-    .await?;
-    let days: Vec<_> = finished.iter().filter_map(|w| dates::parse_day(&w.completed_at)).collect();
+    let finished = sqlx::query_scalar!("SELECT completed_at FROM completed_workouts WHERE user_id = ?", user.id)
+        .fetch_all(&database_pool)
+        .await?;
+    let days: Vec<_> = finished.iter().filter_map(|at| dates::parse_day(at)).collect();
     let today = dates::today();
     let stats = DashboardStats {
         week_streak: dates::week_streak(&days, today),
         workouts_this_week: dates::trainings_this_week(&days, today),
-        total_workouts: finished.len(),
-        total_volume_kg: finished.iter().map(|w| w.volume).sum(),
     };
     let next_workout = next_workout(&database_pool, &user.id).await?;
 

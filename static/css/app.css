@@ -16,7 +16,7 @@
 
 /* Zeile mit Text und Knopf am Ende */
 .wo-entry { flex-wrap: nowrap !important; align-items: center !important; }
-.wo-entry > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wo-entry > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wo-links .rk-facts, .wo-entry .rk-facts { display: block; font-weight: var(--rk-font-weight-regular); }
 
 .wo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rk-space-m); align-items: end; }
@@ -28,8 +28,14 @@
 .wo-text { white-space: pre-line; }
 
 /* Pause zwischen zwei Sätzen */
-.wo-rest { display: flex; align-items: center; justify-content: space-between; gap: var(--rk-space-m); }
-.wo-rest-time { font-size: var(--rk-font-size-title); font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1; }
+.wo-rest { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--rk-space-s) var(--rk-space-m); }
+
+/* Der Wochentag zählt nur bei wöchentlichen Plänen */
+.wo-weekday { display: none; }
+form:has([name=schedule_type][value=weekly]:checked) .wo-weekday { display: block; }
+
+/* Trendlinie zwischen Name und Pfeil */
+.wo-links .rk-spark { flex: none; width: 72px; height: 20px; margin-inline-start: auto; color: var(--rk-text-contrast-high); }
 
 .wo-video { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: var(--rk-space-s); border: 0; }
 .wo-page summary { min-height: var(--rk-touch-target); display: flex; align-items: center; cursor: pointer; font-weight: var(--rk-font-weight-semibold); }

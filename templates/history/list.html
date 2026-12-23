@@ -9,6 +9,7 @@
     <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/workouts">plan wählen</a></p>
   </div>
   {% else %}
+  <p class="rk-facts">{{ totals }}</p>
   {% include "history/rows.html" %}
   {% if workouts.len() == 50 %}<p class="rk-facts">Die letzten 50 Trainings.</p>{% endif %}
   {% endif %}

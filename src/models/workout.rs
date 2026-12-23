@@ -201,8 +201,9 @@ pub struct UpdateWorkoutScheduleForm {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct MoveExerciseForm {
-    pub direction: String,
+pub struct PlanOrderForm {
+    /// Alle Planeinträge in neuer Reihenfolge, durch Komma getrennt.
+    pub order: String,
 }
 
 /// Leeres Formularfeld heißt `None`. Browser schicken es als `feld=` mit,

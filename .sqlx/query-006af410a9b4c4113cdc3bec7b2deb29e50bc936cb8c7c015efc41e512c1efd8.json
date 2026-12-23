@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT completed_at FROM completed_workouts WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "completed_at",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "006af410a9b4c4113cdc3bec7b2deb29e50bc936cb8c7c015efc41e512c1efd8"
+}

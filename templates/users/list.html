@@ -2,11 +2,6 @@
 {% block title %}Profil - WOPlanner{% endblock %}
 {% block place %}{% if current_user.is_some() %}<h1 class="rk-place-name">profil</h1>{% endif %}{% endblock %}
 {% block content %}
-<section class="rk-sec">
-  {% if current_user.is_none() %}<h1 class="rk-title">Wer trainiert?</h1>{% else %}<h2 class="rk-group">wer trainiert</h2>{% endif %}
-  <div id="user-list">{% include "users/user_list_partial.html" %}</div>
-  <p class="rk-actions"><button class="rk-btn" type="button" data-open="sheet-user"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-plus"/></svg>neues profil</button></p>
-</section>
 
 {% if let Some(user) = current_user %}
 <section class="rk-sec">
@@ -46,11 +41,14 @@
     group.addEventListener('change', function (e) { Rekta.prefs.set(name, e.target.value); });
   });
 </script>
+{% endif %}
 
 <section class="rk-sec">
-  <form class="rk-actions" hx-post="/logout" hx-swap="none"><button class="rk-btn rk-btn--quiet">{{ user.name }} abmelden</button></form>
+  {% if current_user.is_none() %}<h1 class="rk-title">Wer trainiert?</h1>{% else %}<h2 class="rk-group">wer trainiert</h2>{% endif %}
+  <div id="user-list">{% include "users/user_list_partial.html" %}</div>
+  <p class="rk-actions"><button class="rk-btn" type="button" data-open="sheet-user"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-plus"/></svg>neues profil</button></p>
+  {% if let Some(user) = current_user %}<form class="rk-actions" hx-post="/logout" hx-swap="none"><button class="rk-btn rk-btn--quiet">{{ user.name }} abmelden</button></form>{% endif %}
 </section>
-{% endif %}
 
 <dialog class="rk-sheet" id="sheet-user" aria-labelledby="sheet-user-title">
   <form class="wo-form" hx-post="/users" hx-target="#user-list">

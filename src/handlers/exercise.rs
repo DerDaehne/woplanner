@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::dates::parse_day;
 use crate::models::{Exercise, User, active_workout::youtube_embed_id};
-use crate::progression::{Facet, TrainingDay, progression};
+use crate::progression::{Facet, TrainingDay, progression, trend_points};
 use crate::training::{PastSession, PastSet};
 use askama::Template;
 use axum::{
@@ -12,6 +12,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 use tower_sessions::Session;
 
 #[derive(Debug, Deserialize)]
@@ -26,14 +27,20 @@ pub struct CreateExerciseForm {
 #[derive(Template)]
 #[template(path = "exercises/list.html")]
 pub struct ExerciseListTemplate {
-    pub exercises: Vec<Exercise>,
+    pub exercises: Vec<ExerciseRow>,
     pub current_user: Option<User>,
 }
 
 #[derive(Template)]
 #[template(path = "exercises/exercise_list_partial.html")]
 pub struct ExerciseListPartialTemplate {
-    pub exercises: Vec<Exercise>,
+    pub exercises: Vec<ExerciseRow>,
+}
+
+pub struct ExerciseRow {
+    pub exercise: Exercise,
+    /// Punkte der Trendlinie, ab zwei Trainings.
+    pub trend: Option<String>,
 }
 
 /// Ein Training in der Liste unter dem Diagramm.
@@ -64,15 +71,58 @@ async fn get_current_user(session: &Session, pool: &SqlitePool) -> Result<Option
     }
 }
 
+async fn exercise_rows(pool: &SqlitePool, user: Option<&User>) -> Result<Vec<ExerciseRow>, AppError> {
+    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name COLLATE NOCASE")
+        .fetch_all(pool)
+        .await?;
+    let mut trainings = match user {
+        Some(user) => trainings_by_exercise(pool, &user.id).await?,
+        None => HashMap::new(),
+    };
+    Ok(exercises
+        .into_iter()
+        .map(|exercise| ExerciseRow {
+            trend: trainings.remove(&exercise.id).and_then(|t| trend_points(&t, exercise.measure == "seconds")),
+            exercise,
+        })
+        .collect())
+}
+
+/// Alle abgeschlossenen Trainings eines Nutzers je Übung, ältestes zuerst.
+async fn trainings_by_exercise(pool: &SqlitePool, user_id: &str) -> Result<HashMap<String, Vec<TrainingDay>>, AppError> {
+    let rows = sqlx::query!(
+        r#"SELECT cs.exercise_id, cw.id as training_id, cw.completed_at, cs.weight as "weight: f32", cs.reps as "reps: i32"
+           FROM completed_sets cs JOIN completed_workouts cw ON cw.id = cs.active_workout_id
+           WHERE cw.user_id = ?
+           ORDER BY cs.exercise_id, cw.completed_at, cw.id, cs.completed_at"#,
+        user_id
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut result: HashMap<String, Vec<TrainingDay>> = HashMap::new();
+    let mut last = None;
+    for row in rows {
+        let Some(day) = parse_day(&row.completed_at) else { continue };
+        let trainings = result.entry(row.exercise_id.clone()).or_default();
+        let key = Some((row.exercise_id, row.training_id));
+        if last != key {
+            trainings.push(TrainingDay { day, sets: Vec::new() });
+            last = key;
+        }
+        if let Some(training) = trainings.last_mut() {
+            training.sets.push(PastSet { weight: row.weight, reps: row.reps });
+        }
+    }
+    Ok(result)
+}
+
 pub async fn list_exercises(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<impl IntoResponse, AppError> {
-    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name")
-        .fetch_all(&database_pool)
-        .await?;
-
     let current_user = get_current_user(&session, &database_pool).await?;
+    let exercises = exercise_rows(&database_pool, current_user.as_ref()).await?;
 
     let template = ExerciseListTemplate {
         exercises,
@@ -84,6 +134,7 @@ pub async fn list_exercises(
 
 pub async fn create_exercise(
     State(database_pool): State<SqlitePool>,
+    session: Session,
     Form(form_data): Form<CreateExerciseForm>,
 ) -> Result<impl IntoResponse, AppError> {
     // Validate input
@@ -115,10 +166,8 @@ pub async fn create_exercise(
     .execute(&database_pool)
     .await?;
 
-    let exercises = sqlx::query_as!(Exercise, "SELECT id, name, instructions, video_url, created_at, measure FROM exercises ORDER BY name")
-        .fetch_all(&database_pool)
-        .await?;
-
+    let current_user = get_current_user(&session, &database_pool).await?;
+    let exercises = exercise_rows(&database_pool, current_user.as_ref()).await?;
     let template = ExerciseListPartialTemplate { exercises };
     Ok(Html(template.render()?).into_response())
 }
@@ -146,30 +195,7 @@ pub async fn show_exercise_progression(
 
     let user = current_user.as_ref().ok_or(AppError::Unauthorized)?;
 
-    let rows = sqlx::query!(
-        r#"SELECT cw.id as training_id, cw.completed_at, cs.weight as "weight: f32", cs.reps as "reps: i32"
-           FROM completed_sets cs JOIN completed_workouts cw ON cw.id = cs.active_workout_id
-           WHERE cs.exercise_id = ? AND cw.user_id = ?
-           ORDER BY cw.completed_at, cs.completed_at"#,
-        exercise_id,
-        user.id
-    )
-    .fetch_all(&database_pool)
-    .await?;
-
-    let mut trainings: Vec<TrainingDay> = Vec::new();
-    let mut current_id = None;
-    for row in rows {
-        let Some(day) = parse_day(&row.completed_at) else { continue };
-        if current_id.as_ref() != Some(&row.training_id) {
-            trainings.push(TrainingDay { day, sets: Vec::new() });
-            current_id = Some(row.training_id);
-        }
-        if let Some(training) = trainings.last_mut() {
-            training.sets.push(PastSet { weight: row.weight, reps: row.reps });
-        }
-    }
-
+    let trainings = trainings_by_exercise(&database_pool, &user.id).await?.remove(&exercise.id).unwrap_or_default();
     let timed = exercise.measure == "seconds";
     let progression = progression(&trainings, timed);
     // "</script>" kann hier nicht vorkommen: nur Zahlen, Daten und eigene Texte.

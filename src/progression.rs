@@ -82,9 +82,34 @@ pub fn progression(trainings: &[TrainingDay], timed: bool) -> Progression {
     Progression { labels, facets: facets.into_iter().flatten().collect() }
 }
 
+/// Kleine Trendlinie für ein Feld von 100 × 28: ein Punkt je Training, vom
+/// ersten Verlaufswert (Kraft, sonst Wiederholungen). Pausen zählen nicht.
+pub fn trend_points(trainings: &[TrainingDay], timed: bool) -> Option<String> {
+    let values: Vec<f32> = progression(trainings, timed).facets.first()?.values.iter().flatten().copied().collect();
+    if values.len() < 2 {
+        return None;
+    }
+    let low = values.iter().copied().fold(f32::INFINITY, f32::min);
+    let range = values.iter().copied().fold(f32::NEG_INFINITY, f32::max) - low;
+    let step = 98.0 / (values.len() - 1) as f32;
+    let y = |value: f32| if range > 0.0 { 27.0 - 26.0 * (value - low) / range } else { 27.0 };
+    let points = values.iter().enumerate().map(|(i, v)| format!("{:.1},{:.1}", 1.0 + step * i as f32, y(*v)));
+    Some(points.collect::<Vec<_>>().join(" "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trend_needs_two_trainings_and_stays_inside_its_box() {
+        let one = training("2026-01-01", &[(Some(10.0), 1)]);
+        assert_eq!(trend_points(&[one], false), None);
+        let up = [training("2026-01-01", &[(None, 30)]), training("2026-12-01", &[(None, 45)])];
+        assert_eq!(trend_points(&up, true).unwrap(), "1.0,27.0 99.0,1.0");
+        let flat = [training("2026-01-01", &[(None, 30)]), training("2026-01-08", &[(None, 30)])];
+        assert_eq!(trend_points(&flat, true).unwrap(), "1.0,27.0 99.0,27.0");
+    }
 
     fn training(day: &str, sets: &[(Option<f32>, i32)]) -> TrainingDay {
         let sets = sets.iter().map(|&(weight, reps)| PastSet { weight, reps }).collect();

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT cs.id, cs.weight as \"weight: f32\", cs.reps as \"reps: i32\", e.measure, cs.notes\n           FROM completed_sets cs JOIN exercises e ON e.id = cs.exercise_id\n           WHERE cs.active_workout_id = ? AND cs.workout_exercise_id = ?\n           ORDER BY cs.set_number",
+  "query": "SELECT cs.id, cs.weight as \"weight: f32\", cs.reps as \"reps: i32\", e.measure, cs.notes\n           FROM completed_sets cs JOIN exercises e ON e.id = cs.exercise_id\n           WHERE cs.active_workout_id = ? AND cs.workout_exercise_id = ?\n           ORDER BY cs.set_number, cs.completed_at",
   "describe": {
     "columns": [
       {
@@ -40,5 +40,5 @@
       true
     ]
   },
-  "hash": "10021262dcfc08dea72daf97dc2044e99f0f4b21950829840153d400aed48623"
+  "hash": "36aba8913469c43e90cb16db837394b0f4478fec046037fbd9fc4641d1882116"
 }

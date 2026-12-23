@@ -4,6 +4,8 @@
 {% block content %}
 <section class="rk-sec">
   <p class="rk-actions"><button class="rk-btn" type="button" data-open="sheet-exercise"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-plus"/></svg>neue übung</button></p>
+  <div class="rk-search"><svg aria-hidden="true"><use href="#rk-i-search"/></svg><input class="rk-input" type="search" id="search" aria-label="übung suchen" placeholder="übung suchen" autocomplete="off"></div>
+  <p class="rk-facts" id="found" role="status"></p>
   <div id="exercise-list">{% include "exercises/exercise_list_partial.html" %}</div>
 </section>
 
@@ -27,4 +29,22 @@
   </form>
   {% include "sheet_close.html" %}
 </dialog>
+
+<script type="module">
+  const field = document.getElementById('search'), found = document.getElementById('found');
+  field.value = new URLSearchParams(location.search).get('q') || '';
+  function filter() {
+    const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = [...document.querySelectorAll('#exercise-list li')];
+    for (const row of rows) row.hidden = !words.every((word) => row.textContent.toLowerCase().includes(word));
+    const shown = rows.filter((row) => !row.hidden).length;
+    found.textContent = words.length ? (shown ? `${shown} von ${rows.length} Übungen` : 'Keine Übung gefunden.') : '';
+  }
+  field.addEventListener('input', () => {
+    filter();
+    history.replaceState(history.state, '', field.value ? '?q=' + encodeURIComponent(field.value) : location.pathname);
+  });
+  document.addEventListener('htmx:afterSettle', filter);
+  filter();
+</script>
 {% endblock %}

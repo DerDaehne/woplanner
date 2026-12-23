@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cs.exercise_id, cw.id as training_id, cw.completed_at, cs.weight as \"weight: f32\", cs.reps as \"reps: i32\"\n           FROM completed_sets cs JOIN completed_workouts cw ON cw.id = cs.active_workout_id\n           WHERE cw.user_id = ?\n           ORDER BY cs.exercise_id, cw.completed_at, cw.id, cs.completed_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "exercise_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "training_id",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "completed_at",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "weight: f32",
+        "ordinal": 3,
+        "type_info": "Float"
+      },
+      {
+        "name": "reps: i32",
+        "ordinal": 4,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "4f693b733a279184cc15791f2fdb9cb761cbb4cf748290935413b58fbc1670ec"
+}

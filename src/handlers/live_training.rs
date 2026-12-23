@@ -14,7 +14,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tower_sessions::Session;
 
@@ -38,6 +38,23 @@ pub struct LiveTrainingTemplate {
     pub personal_record: Option<String>,
     pub too_heavy_hint: Option<String>,
     pub next_set: Option<NextSet>,
+    /// Gerade gelöschter Satz, solange „rückgängig“ angeboten wird.
+    pub removed_set: Option<String>,
+}
+
+/// Ein gelöschter Satz in der Session, damit er vollständig zurückkommen kann.
+#[derive(Serialize, Deserialize)]
+struct RemovedSet {
+    id: String,
+    active_workout_id: String,
+    exercise_id: String,
+    workout_exercise_id: Option<String>,
+    set_number: i64,
+    weight: Option<f64>,
+    reps: i64,
+    notes: Option<String>,
+    completed_at: String,
+    created_at: String,
 }
 
 /// Ein Eintrag im Plan und wie viele Sätze davon geschafft sind.
@@ -195,6 +212,8 @@ async fn all_sets(
 pub struct NextSet {
     pub last_time: Option<String>,
     pub suggestion: String,
+    /// Weniger Sätze als im Plan: dann muss die Begründung sichtbar sein.
+    pub fewer_sets: bool,
     pub reason: String,
 }
 
@@ -261,7 +280,7 @@ pub async fn show_live_training(
         r#"SELECT cs.id, cs.weight as "weight: f32", cs.reps as "reps: i32", e.measure, cs.notes
            FROM completed_sets cs JOIN exercises e ON e.id = cs.exercise_id
            WHERE cs.active_workout_id = ? AND cs.workout_exercise_id = ?
-           ORDER BY cs.set_number"#,
+           ORDER BY cs.set_number, cs.completed_at"#,
         training_id,
         entry_id
     )
@@ -287,7 +306,12 @@ pub async fn show_live_training(
                 let day = today - chrono::Duration::days(s.days_ago);
                 format!("{}: {}", days_ago(day, today), s.summary(target.timed))
             }),
-            suggestion: format!("{} Sätze: {weight}{}{unit}", suggestion.sets, suggestion.reps),
+            suggestion: if suggestion.sets < target.sets {
+                format!("nur {} Sätze, {weight}{}{unit}", suggestion.sets, suggestion.reps)
+            } else {
+                format!("{weight}{}{unit}", suggestion.reps)
+            },
+            fewer_sets: suggestion.sets < target.sets,
             reason: suggestion.reason,
         });
     }
@@ -296,6 +320,7 @@ pub async fn show_live_training(
         rest: rest_after_last_set(&database_pool, &training.id, user.rest_seconds).await?,
         personal_record: session.remove("personal_record").await?,
         too_heavy_hint: session.remove("too_heavy_hint").await?,
+        removed_set: session.remove("removed_notice").await?,
         current_user: Some(user),
         training,
         workout_name,
@@ -448,8 +473,57 @@ pub async fn delete_set(
     session: Session,
 ) -> Result<Response, AppError> {
     own_training(&database_pool, &session, &training_id).await?;
-    let (address, _) = back_to_set_exercise(&database_pool, &training_id, &set_id).await?;
+    let (address, timed) = back_to_set_exercise(&database_pool, &training_id, &set_id).await?;
+    let removed = sqlx::query_as!(
+        RemovedSet,
+        r#"SELECT id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at
+           FROM completed_sets WHERE id = ?"#,
+        set_id
+    )
+    .fetch_one(&database_pool)
+    .await?;
+    let shown = CompletedSetDetail {
+        id: String::new(),
+        weight: removed.weight.map(|w| w as f32),
+        reps: removed.reps as i32,
+        measure: if timed { "seconds" } else { "reps" }.into(),
+        notes: None,
+    };
+    session.insert("removed_set", &removed).await?;
+    session.insert("removed_notice", shown.display()).await?;
     sqlx::query!("DELETE FROM completed_sets WHERE id = ?", set_id).execute(&database_pool).await?;
+    go_to(&address)
+}
+
+/// Den zuletzt gelöschten Satz unverändert zurückholen.
+pub async fn restore_set(
+    Path(training_id): Path<String>,
+    State(database_pool): State<SqlitePool>,
+    session: Session,
+) -> Result<Response, AppError> {
+    own_training(&database_pool, &session, &training_id).await?;
+    let set = session
+        .remove::<RemovedSet>("removed_set")
+        .await?
+        .filter(|set| set.active_workout_id == training_id)
+        .ok_or_else(|| AppError::NotFound("Es gibt nichts zurückzuholen.".into()))?;
+    sqlx::query!(
+        "INSERT INTO completed_sets (id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        set.id,
+        set.active_workout_id,
+        set.exercise_id,
+        set.workout_exercise_id,
+        set.set_number,
+        set.weight,
+        set.reps,
+        set.notes,
+        set.completed_at,
+        set.created_at
+    )
+    .execute(&database_pool)
+    .await?;
+    let (address, _) = back_to_set_exercise(&database_pool, &training_id, &set.id).await?;
     go_to(&address)
 }
 
@@ -517,6 +591,7 @@ pub fn router() -> Router<SqlitePool> {
         .route("/start-training", post(start_training))
         .route("/live-training/{id}", get(show_live_training))
         .route("/live-training/{id}/sets", post(complete_set))
+        .route("/live-training/{id}/sets/restore", post(restore_set))
         .route("/live-training/{id}/sets/{set}", post(update_set))
         .route("/live-training/{id}/sets/{set}/delete", post(delete_set))
         .route("/live-training/{id}/discard", post(discard_training))
@@ -556,7 +631,7 @@ mod tests {
         ]).await;
         let page = app.get("/live-training/a").await.body;
         assert!(page.contains("vor 337 Tagen: 17,5 kg × 12 · 17,5 kg × 10"), "{page}");
-        assert!(page.contains("2 Sätze: 12,5 kg × 8"));
+        assert!(page.contains("<details open><summary>warum nur 2 Sätze, 12,5 kg × 8"));
         assert!(page.contains(r#"value="12,5""#));
     }
 
@@ -662,5 +737,20 @@ mod tests {
         assert!(app.get("/live-training/a").await.body.contains("data-left=\"9") || app.get("/live-training/a").await.body.contains("data-left=\"8"));
         run_sql(&pool, &["UPDATE users SET rest_seconds = 0"]).await;
         assert!(!app.get("/live-training/a").await.body.contains("id=\"rest\""));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_deleted_set_comes_back_complete_and_only_once(pool: SqlitePool) {
+        let app = app(&pool).await;
+        app.post("/live-training/a/sets", "entry_id=we&weight=7,5&reps=8&notes=links").await;
+        let row = "SELECT id || set_number || weight || reps || notes || completed_at || workout_exercise_id FROM completed_sets";
+        let before: String = sqlx::query_scalar(row).fetch_one(&pool).await.unwrap();
+        let id: String = sqlx::query_scalar("SELECT id FROM completed_sets").fetch_one(&pool).await.unwrap();
+        app.post(&format!("/live-training/a/sets/{id}/delete"), "").await;
+        assert!(app.get("/live-training/a").await.body.contains("7,5 kg × 8 gelöscht"));
+        assert!(!app.get("/live-training/a").await.body.contains("× 8 gelöscht"));
+        assert_eq!(app.post("/live-training/a/sets/restore", "").await.status, 200);
+        assert_eq!(sqlx::query_scalar::<_, String>(row).fetch_one(&pool).await.unwrap(), before);
+        assert_eq!(app.post("/live-training/a/sets/restore", "").await.status, 404);
     }
 }

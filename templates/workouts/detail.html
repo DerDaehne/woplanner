@@ -18,9 +18,10 @@
   {% if exercises.is_empty() %}
   <p class="rk-empty">Noch keine Übung im Plan.</p>
   {% else %}
-  <ol class="rk-rows">
+  <ol class="rk-rows" id="plan" data-order="/workouts/{{ workout.id }}/order">
     {% for exercise in exercises %}
-    <li class="wo-entry">
+    <li class="wo-entry" data-id="{{ exercise.id }}">
+      <button class="rk-grip" type="button" aria-label="{{ exercise.exercise_name }} verschieben"></button>
       <span><b>{{ exercise.exercise_name }}</b>
         <span class="rk-facts">{{ exercise.plan_display() }}</span>
         {% if let Some(notes) = exercise.notes %}<span class="rk-facts">{{ notes }}</span>{% endif %}
@@ -56,8 +57,6 @@
     <p class="rk-actions"><button class="rk-btn rk-btn--primary">speichern</button></p>
   </form>
   <p class="rk-actions">
-    <button class="rk-btn" type="button" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move" hx-vals='{"direction":"up"}' hx-swap="none"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-up"/></svg>nach oben</button>
-    <button class="rk-btn" type="button" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/move" hx-vals='{"direction":"down"}' hx-swap="none"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-down"/></svg>nach unten</button>
     <button class="rk-btn" type="button" data-status="error" hx-post="/workouts/{{ workout.id }}/exercises/{{ exercise.id }}/delete" hx-confirm="{{ exercise.exercise_name }} aus dem Plan nehmen?" data-confirm-text="Deine Trainings bleiben erhalten." data-confirm-ok="herausnehmen" hx-swap="none">herausnehmen</button>
   </p>
   {% include "sheet_close.html" %}
@@ -68,19 +67,15 @@
   <form class="wo-form" hx-post="/workouts/{{ workout.id }}/schedule" hx-swap="none">
     <h2 class="rk-group" id="sheet-schedule-title">Zeitplan</h2>
     <div class="rk-field">
-      <label class="rk-label" for="schedule_type">wann</label>
-      <select class="rk-input" id="schedule_type" name="schedule_type">
-        <option value="manual" {% if workout.schedule_type == "manual" %}selected{% endif %}>frei</option>
-        <option value="rotation" {% if workout.schedule_type == "rotation" %}selected{% endif %}>im wechsel</option>
-        <option value="weekly" {% if workout.schedule_type == "weekly" %}selected{% endif %}>wöchentlich</option>
-        <option value="disabled" {% if workout.schedule_type == "disabled" %}selected{% endif %}>pausiert</option>
-      </select>
+      <span class="rk-label">wann</span>
+      <div class="rk-segments" role="radiogroup" aria-label="wann">
+        {% for (value, name) in [("manual", "frei"), ("rotation", "im wechsel"), ("weekly", "wöchentlich")] %}<label><input type="radio" name="schedule_type" value="{{ value }}" required {% if workout.schedule_type == *value %}checked{% endif %}>{{ name }}</label>{% endfor %}
+      </div>
       <span class="rk-hint">Im Wechsel: auf der Startseite steht der Plan, der am längsten her ist.</span>
     </div>
-    <div class="rk-field">
-      <label class="rk-label" for="schedule_day">wochentag, nur bei wöchentlich</label>
+    <div class="rk-field wo-weekday">
+      <label class="rk-label" for="schedule_day">wochentag</label>
       <select class="rk-input" id="schedule_day" name="schedule_day">
-        <option value="">keiner</option>
         {% for (day, name) in crate::models::workout::WEEKDAYS %}
         <option value="{{ day }}" {% if workout.schedule_day == Some(*day) %}selected{% endif %}>{{ name }}</option>
         {% endfor %}
@@ -95,9 +90,10 @@
   <form class="wo-form" hx-post="/workouts/{{ workout.id }}/exercises" hx-swap="none">
     <h2 class="rk-group" id="sheet-add-title">Übung hinzufügen</h2>
     <div class="rk-field">
-      <label class="rk-label" for="exercise_id">übung</label>
-      <select class="rk-input" id="exercise_id" name="exercise_id" required>
-        <option value="">wählen …</option>
+      <label class="rk-label" for="find-exercise">übung</label>
+      <div class="rk-combo"><input class="rk-input" id="find-exercise" required placeholder="name tippen"><button class="rk-combo-btn" type="button" aria-label="alle übungen"></button></div>
+      <select id="exercise_id" name="exercise_id" hidden>
+        <option value=""></option>
         {% for exercise in available_exercises %}<option value="{{ exercise.id }}">{{ exercise.name }}</option>{% endfor %}
       </select>
     </div>
@@ -107,4 +103,16 @@
   </form>
   {% include "sheet_close.html" %}
 </dialog>
+
+<script type="module">
+  const plan = document.getElementById('plan');
+  // Immer die ganze Reihenfolge schicken: geht eine Anfrage verloren, stimmt die nächste trotzdem.
+  if (plan) Rekta.sortable(plan, { onMove: () => htmx.ajax('POST', plan.dataset.order, { source: plan, swap: 'none', values: { order: [...plan.children].map((li) => li.dataset.id).join(',') } }) });
+
+  const chosen = document.getElementById('exercise_id');
+  Rekta.combobox(document.getElementById('find-exercise'), {
+    options: [...chosen.options].filter((o) => o.value).map((o) => ({ label: o.text, value: o.value })),
+    onSelect: (option) => { chosen.value = option ? option.value : ''; },
+  });
+</script>
 {% endblock %}

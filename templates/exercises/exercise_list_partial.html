@@ -2,9 +2,10 @@
 <p class="rk-empty">Noch keine Übung angelegt.</p>
 {% else %}
 <ul class="rk-rows wo-links">
-  {% for exercise in exercises %}
-  <li><a href="/exercises/{{ exercise.id }}/progression">
-    <b>{{ exercise.name }}</b>
+  {% for row in exercises %}
+  <li><a href="/exercises/{{ row.exercise.id }}/progression">
+    <b>{{ row.exercise.name }}</b>
+    {% if let Some(points) = row.trend %}<svg class="rk-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline pathLength="1" points="{{ points }}"/></svg>{% endif %}
     <svg class="rk-icon" aria-hidden="true"><use href="#rk-i-chevron-right"/></svg>
   </a></li>
   {% endfor %}
