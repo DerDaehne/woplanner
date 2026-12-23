@@ -6,22 +6,41 @@
       {
         "name": "session_id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "active_workout_id"
+          }
+        }
       },
       {
         "name": "days_ago!: i64",
         "ordinal": 1,
-        "type_info": "Null"
+        "type_info": "Integer",
+        "origin": "Expression"
       },
       {
         "name": "weight: f32",
         "ordinal": 2,
-        "type_info": "Float"
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "weight"
+          }
+        }
       },
       {
         "name": "reps: i32",
         "ordinal": 3,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "reps"
+          }
+        }
       }
     ],
     "parameters": {
@@ -29,7 +48,7 @@
     },
     "nullable": [
       false,
-      null,
+      true,
       true,
       false
     ]

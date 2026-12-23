@@ -1,14 +1,14 @@
 //! Verlauf einer Übung: ein Wert je Training, lange Pausen als Lücke.
 
 use crate::training::{PastSet, estimated_max, kg};
-use chrono::NaiveDate;
+use time::Date;
 use serde::Serialize;
 
 /// Ab so vielen Tagen steht die Pause als eigene Lücke im Diagramm.
 const GAP_DAYS: i64 = 28;
 
 pub struct TrainingDay {
-    pub day: NaiveDate,
+    pub day: Date,
     pub sets: Vec<PastSet>,
 }
 
@@ -52,13 +52,13 @@ pub fn progression(trainings: &[TrainingDay], timed: bool) -> Progression {
     let mut slots: Vec<Option<&TrainingDay>> = Vec::new();
     for (index, training) in trainings.iter().enumerate() {
         if index > 0 {
-            let pause = (training.day - trainings[index - 1].day).num_days();
+            let pause = (training.day - trainings[index - 1].day).whole_days();
             if pause >= GAP_DAYS {
                 labels.push(format!("{pause} T. Pause"));
                 slots.push(None);
             }
         }
-        labels.push(training.day.format("%d.%m.%y").to_string());
+        labels.push(crate::dates::display_short(training.day));
         slots.push(Some(training));
     }
 
@@ -69,7 +69,7 @@ pub fn progression(trainings: &[TrainingDay], timed: bool) -> Progression {
             .enumerate()
             .filter_map(|(at, value)| Some((at, (*value)?)))
             .reduce(|best, next| if next.1 > best.1 { next } else { best })?;
-        let best = format!("{}{unit} am {}", kg(best), slots[at]?.day.format("%d.%m.%Y"));
+        let best = format!("{}{unit} am {}", kg(best), crate::dates::display(slots[at]?.day));
         Some(Facet { key, title, explanation, unit, best, values })
     };
     let (reps_title, reps_unit) = if timed { ("sekunden", " s") } else { ("wiederholungen", "") };
@@ -113,7 +113,7 @@ mod tests {
 
     fn training(day: &str, sets: &[(Option<f32>, i32)]) -> TrainingDay {
         let sets = sets.iter().map(|&(weight, reps)| PastSet { weight, reps }).collect();
-        TrainingDay { day: day.parse().unwrap(), sets }
+        TrainingDay { day: crate::dates::parse_day(&format!("{day}T12:00:00Z")).unwrap(), sets }
     }
 
     #[test]

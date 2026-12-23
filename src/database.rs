@@ -59,7 +59,7 @@ async fn run_seeds(pool: &SqlitePool) -> Result<()> {
 mod tests {
     use super::*;
     use tower_sessions::{SessionStore, session::Record};
-    use tower_sessions_sqlx_store_chrono::SqliteStore;
+    use tower_sessions_sqlx_store::SqliteStore;
 
     #[tokio::test]
     async fn simultaneous_logins_all_succeed() {

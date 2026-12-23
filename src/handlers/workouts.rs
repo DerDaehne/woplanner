@@ -632,7 +632,7 @@ pub async fn update_workout_schedule(
         return Err(AppError::BadRequest("Wähle einen Wochentag.".into()));
     }
 
-    let updated_at = chrono::Utc::now().to_rfc3339();
+    let updated_at = crate::dates::now();
     sqlx::query!(
         "UPDATE workouts SET schedule_type = ?, schedule_day = ?, updated_at = ? WHERE id = ?",
         form.schedule_type,
@@ -663,7 +663,7 @@ pub async fn toggle_workout_active(
             .await?;
 
     let new_status = !current_status.unwrap_or(true);
-    let updated_at = chrono::Utc::now().to_rfc3339();
+    let updated_at = crate::dates::now();
     sqlx::query!(
         "UPDATE workouts SET is_active = ?, updated_at = ? WHERE id = ?",
         new_status,

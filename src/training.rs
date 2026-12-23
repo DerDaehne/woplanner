@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn long_break_restarts_lighter_and_lasts_two_sessions() {
         let old = session(337, &[(17.5, 12), (17.5, 10), (17.5, 8)]);
-        let first = suggest(&[old.clone()], &target(), &OWNED);
+        let first = suggest(std::slice::from_ref(&old), &target(), &OWNED);
         assert_eq!((first.weight, first.sets), (Some(12.5), 2));
 
         let done = session(3, &[(12.5, 12), (12.5, 12)]);

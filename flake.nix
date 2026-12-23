@@ -41,15 +41,10 @@
           cargo-watch
           cargo-edit
           pkg-config
-          openssl
         ];
 
         buildInputs = with pkgs; [
-          openssl
           sqlite
-        ] ++ lib.optionals pkgs.stdenv.isDarwin [
-          pkgs.darwin.apple_sdk.frameworks.Security
-          pkgs.darwin.apple_sdk.frameworks.SystemConfiguration
         ];
 
       in
@@ -71,11 +66,7 @@
           ];
 
           buildInputs = with pkgs; [
-            openssl
             sqlite
-          ] ++ lib.optionals pkgs.stdenv.isDarwin [
-            pkgs.darwin.apple_sdk.frameworks.Security
-            pkgs.darwin.apple_sdk.frameworks.SystemConfiguration
           ];
 
           # SQLx offline mode: use pre-generated query metadata
@@ -143,6 +134,7 @@
         apps.default = {
           type = "app";
           program = "${self.packages.${system}.default}/bin/woplanner";
+          meta.description = "Run WOPlanner";
         };
 
         # Development shell

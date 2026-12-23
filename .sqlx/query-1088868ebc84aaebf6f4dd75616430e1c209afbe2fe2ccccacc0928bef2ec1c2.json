@@ -6,27 +6,57 @@
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "active_workouts",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "user_id",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "active_workouts",
+            "name": "user_id"
+          }
+        }
       },
       {
         "name": "workout_id",
         "ordinal": 2,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "active_workouts",
+            "name": "workout_id"
+          }
+        }
       },
       {
         "name": "started_at",
         "ordinal": 3,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "active_workouts",
+            "name": "started_at"
+          }
+        }
       },
       {
         "name": "created_at",
         "ordinal": 4,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "active_workouts",
+            "name": "created_at"
+          }
+        }
       }
     ],
     "parameters": {

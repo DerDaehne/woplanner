@@ -1,38 +1,6 @@
-use ::chrono::Datelike;
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, types::chrono};
+use sqlx::FromRow;
 use uuid::Uuid;
-
-// different schedule types for workout planning
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ScheduleType {
-    Manual,   // user chooses workout manually
-    Weekly,   // workout gets scheduled on a weekly basis
-    Rotation, // workouts are in a global rotation
-    Disabled, // workout is disabled
-}
-
-impl ScheduleType {
-    #[allow(dead_code)]
-    pub fn to_string(&self) -> String {
-        match self {
-            ScheduleType::Manual => "manual".to_string(),
-            ScheduleType::Weekly => "weekly".to_string(),
-            ScheduleType::Rotation => "rotation".to_string(),
-            ScheduleType::Disabled => "disabled".to_string(),
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "weekly" => ScheduleType::Weekly,
-            "rotation" => ScheduleType::Rotation,
-            "disabled" => ScheduleType::Disabled,
-            _ => ScheduleType::Manual,
-        }
-    }
-}
 
 pub const WEEKDAYS: [(i32, &str); 7] = [
     (1, "Montag"),
@@ -73,16 +41,9 @@ pub struct WorkoutExercise {
     pub created_at: String,
 }
 
-// view model: workout with exercises
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WorkoutWithExercises {
-    pub workout: Workout,
-    pub exercises: Vec<WorkoutExercise>,
-}
-
 impl Workout {
     pub fn new(user_id: String, name: String, description: Option<String>) -> Self {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = crate::dates::now();
         Self {
             id: Uuid::new_v4().to_string(),
             user_id,
@@ -94,16 +55,6 @@ impl Workout {
             created_at: now.clone(),
             updated_at: now,
         }
-    }
-
-    #[allow(dead_code)]
-    pub fn touch(&mut self) {
-        self.updated_at = chrono::Utc::now().to_rfc3339();
-    }
-
-    #[allow(dead_code)]
-    pub fn get_schedule_type(&self) -> ScheduleType {
-        ScheduleType::from_str(&self.schedule_type)
     }
 
     pub fn day_name(&self) -> Option<String> {
@@ -127,7 +78,7 @@ impl Workout {
         if self.schedule_type == "weekly"
             && let Some(day) = self.schedule_day
         {
-            let today = chrono::Utc::now().weekday().num_days_from_sunday() as i32;
+            let today = crate::dates::today().weekday().number_days_from_sunday() as i32;
             return day == today;
         }
         false
@@ -152,15 +103,7 @@ impl WorkoutExercise {
             rep_min: None,
             rep_max: None,
             notes: None,
-            created_at: chrono::Utc::now().to_rfc3339(),
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn weight_display(&self) -> String {
-        match self.target_weight {
-            Some(weight) => format!("{:.1} kg", weight),
-            None => "Bodyweight".to_string(),
+            created_at: crate::dates::now(),
         }
     }
 }
@@ -251,31 +194,6 @@ impl PlanTargetForm {
 mod tests {
     use super::*;
 
-    // ScheduleType Tests
-    #[test]
-    fn test_schedule_type_to_string() {
-        assert_eq!(ScheduleType::Manual.to_string(), "manual");
-        assert_eq!(ScheduleType::Weekly.to_string(), "weekly");
-        assert_eq!(ScheduleType::Rotation.to_string(), "rotation");
-        assert_eq!(ScheduleType::Disabled.to_string(), "disabled");
-    }
-
-    #[test]
-    fn test_schedule_type_from_str() {
-        matches!(ScheduleType::from_str("manual"), ScheduleType::Manual);
-        matches!(ScheduleType::from_str("weekly"), ScheduleType::Weekly);
-        matches!(ScheduleType::from_str("rotation"), ScheduleType::Rotation);
-        matches!(ScheduleType::from_str("disabled"), ScheduleType::Disabled);
-    }
-
-    #[test]
-    fn test_schedule_type_from_str_invalid() {
-        // Invalid strings should default to Manual
-        matches!(ScheduleType::from_str("invalid"), ScheduleType::Manual);
-        matches!(ScheduleType::from_str(""), ScheduleType::Manual);
-        matches!(ScheduleType::from_str("WEEKLY"), ScheduleType::Manual);
-    }
-
     // Workout Tests
     #[test]
     fn test_workout_day_name_all_days() {
@@ -338,7 +256,7 @@ mod tests {
 
     #[test]
     fn test_workout_is_scheduled_today() {
-        let today = chrono::Utc::now().weekday().num_days_from_sunday() as i32;
+        let today = crate::dates::today().weekday().number_days_from_sunday() as i32;
 
         let mut workout = Workout::new(
             "user-id".to_string(),
@@ -353,7 +271,7 @@ mod tests {
 
     #[test]
     fn test_workout_is_not_scheduled_today_wrong_day() {
-        let today = chrono::Utc::now().weekday().num_days_from_sunday() as i32;
+        let today = crate::dates::today().weekday().number_days_from_sunday() as i32;
         let different_day = (today + 1) % 7; // Next day
 
         let mut workout = Workout::new(
@@ -369,7 +287,7 @@ mod tests {
 
     #[test]
     fn test_workout_is_not_scheduled_today_wrong_type() {
-        let today = chrono::Utc::now().weekday().num_days_from_sunday() as i32;
+        let today = crate::dates::today().weekday().number_days_from_sunday() as i32;
 
         let mut workout = Workout::new(
             "user-id".to_string(),
@@ -396,27 +314,6 @@ mod tests {
     }
 
     #[test]
-    fn test_workout_get_schedule_type() {
-        let mut workout = Workout::new(
-            "user-id".to_string(),
-            "Test Workout".to_string(),
-            None,
-        );
-
-        workout.schedule_type = "manual".to_string();
-        matches!(workout.get_schedule_type(), ScheduleType::Manual);
-
-        workout.schedule_type = "weekly".to_string();
-        matches!(workout.get_schedule_type(), ScheduleType::Weekly);
-
-        workout.schedule_type = "rotation".to_string();
-        matches!(workout.get_schedule_type(), ScheduleType::Rotation);
-
-        workout.schedule_type = "disabled".to_string();
-        matches!(workout.get_schedule_type(), ScheduleType::Disabled);
-    }
-
-    #[test]
     fn test_workout_new_defaults() {
         let workout = Workout::new(
             "user-123".to_string(),
@@ -433,51 +330,6 @@ mod tests {
         assert!(!workout.id.is_empty());
         assert!(!workout.created_at.is_empty());
         assert!(!workout.updated_at.is_empty());
-    }
-
-    #[test]
-    fn test_workout_touch_updates_timestamp() {
-        let mut workout = Workout::new(
-            "user-id".to_string(),
-            "Test Workout".to_string(),
-            None,
-        );
-
-        let original_updated_at = workout.updated_at.clone();
-
-        // Sleep briefly to ensure timestamp difference
-        std::thread::sleep(std::time::Duration::from_millis(10));
-
-        workout.touch();
-
-        assert_ne!(workout.updated_at, original_updated_at);
-    }
-
-    // WorkoutExercise Tests
-    #[test]
-    fn test_workout_exercise_weight_display_with_weight() {
-        let exercise = WorkoutExercise::new(
-            "workout-id".to_string(),
-            "exercise-id".to_string(),
-            1,
-            3,
-            Some(100.0),
-        );
-
-        assert_eq!(exercise.weight_display(), "100.0 kg");
-    }
-
-    #[test]
-    fn test_workout_exercise_weight_display_bodyweight() {
-        let exercise = WorkoutExercise::new(
-            "workout-id".to_string(),
-            "exercise-id".to_string(),
-            1,
-            3,
-            None,
-        );
-
-        assert_eq!(exercise.weight_display(), "Bodyweight");
     }
 
     #[test]

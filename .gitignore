@@ -1,5 +1,6 @@
 # Cargo.lock should be committed for binary projects (needed for Nix builds)
 # Cargo.lock
+.sqlite
 *.db
 *.db-*
 result

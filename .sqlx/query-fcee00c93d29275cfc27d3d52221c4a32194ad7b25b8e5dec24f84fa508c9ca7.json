@@ -6,17 +6,30 @@
       {
         "name": "id!",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workouts",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "name!",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workouts",
+            "name": "name"
+          }
+        }
       },
       {
         "name": "last_completed: String",
         "ordinal": 2,
-        "type_info": "Null"
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -25,7 +38,7 @@
     "nullable": [
       false,
       false,
-      null
+      true
     ]
   },
   "hash": "fcee00c93d29275cfc27d3d52221c4a32194ad7b25b8e5dec24f84fa508c9ca7"

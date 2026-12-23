@@ -6,7 +6,13 @@
       {
         "name": "completed_at",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "completed_at"
+          }
+        }
       }
     ],
     "parameters": {

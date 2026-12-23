@@ -6,62 +6,134 @@
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "position: i32",
         "ordinal": 1,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "position"
+          }
+        }
       },
       {
         "name": "target_sets: i32",
         "ordinal": 2,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "target_sets"
+          }
+        }
       },
       {
         "name": "target_weight: f32",
         "ordinal": 3,
-        "type_info": "Float"
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "target_weight"
+          }
+        }
       },
       {
         "name": "rep_min: i32",
         "ordinal": 4,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "rep_min"
+          }
+        }
       },
       {
         "name": "rep_max: i32",
         "ordinal": 5,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "rep_max"
+          }
+        }
       },
       {
         "name": "measure",
         "ordinal": 6,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "measure"
+          }
+        }
       },
       {
         "name": "notes",
         "ordinal": 7,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workout_exercises",
+            "name": "notes"
+          }
+        }
       },
       {
         "name": "exercise_id",
         "ordinal": 8,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "exercise_name",
         "ordinal": 9,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "name"
+          }
+        }
       },
       {
         "name": "exercise_instructions",
         "ordinal": 10,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "instructions"
+          }
+        }
       },
       {
         "name": "exercise_video_url",
         "ordinal": 11,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "video_url"
+          }
+        }
       }
     ],
     "parameters": {

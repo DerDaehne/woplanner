@@ -52,9 +52,9 @@ impl TestApp {
     }
 }
 
-pub async fn run_sql(pool: &SqlitePool, statements: &[&str]) {
+pub async fn run_sql(pool: &SqlitePool, statements: &[&'static str]) {
     for sql in statements {
-        sqlx::query(sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+        sqlx::query(*sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
     }
 }
 

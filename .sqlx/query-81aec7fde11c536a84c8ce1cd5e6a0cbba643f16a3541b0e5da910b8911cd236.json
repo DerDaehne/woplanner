@@ -6,37 +6,79 @@
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "workout_name",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workouts",
+            "name": "name"
+          }
+        }
       },
       {
         "name": "completed_at",
         "ordinal": 2,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "completed_at"
+          }
+        }
       },
       {
         "name": "total_duration_minutes: i32",
         "ordinal": 3,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "total_duration_minutes"
+          }
+        }
       },
       {
         "name": "total_sets: i32",
         "ordinal": 4,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "total_sets"
+          }
+        }
       },
       {
         "name": "total_volume_kg: f32",
         "ordinal": 5,
-        "type_info": "Float"
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "total_volume_kg"
+          }
+        }
       },
       {
         "name": "notes",
         "ordinal": 6,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_workouts",
+            "name": "notes"
+          }
+        }
       }
     ],
     "parameters": {

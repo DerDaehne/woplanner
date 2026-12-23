@@ -303,7 +303,7 @@ pub async fn show_live_training(
         next_set = Some(NextSet {
             last_time: sessions.first().map(|s| {
                 let today = crate::dates::today();
-                let day = today - chrono::Duration::days(s.days_ago);
+                let day = today - time::Duration::days(s.days_ago);
                 format!("{}: {}", days_ago(day, today), s.summary(target.timed))
             }),
             suggestion: if suggestion.sets < target.sets {
@@ -354,8 +354,8 @@ async fn rest_after_last_set(
     .fetch_optional(database_pool)
     .await?;
     Ok(last.and_then(|set| {
-        let completed = chrono::DateTime::parse_from_rfc3339(&set.completed_at).ok()?;
-        let since = chrono::Utc::now().signed_duration_since(completed).num_seconds();
+        let completed = crate::dates::parse(&set.completed_at)?;
+        let since = (time::OffsetDateTime::now_utc() - completed).whole_seconds();
         (since < rest_seconds + FORGET_AFTER_SECONDS)
             .then(|| Rest { set_id: set.id, seconds_left: rest_seconds - since })
     }))

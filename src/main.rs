@@ -26,7 +26,7 @@ use tower_http::services::ServeDir;
 use tower_sessions::Session;
 use tower_sessions::cookie::time::Duration;
 use tower_sessions::{Expiry, SessionManagerLayer};
-use tower_sessions_sqlx_store_chrono::SqliteStore;
+use tower_sessions_sqlx_store::SqliteStore;
 
 async fn root(session: Session) -> Html<String> {
     match session.get::<String>("current_user_id").await {

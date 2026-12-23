@@ -6,12 +6,24 @@
       {
         "name": "workout_exercise_id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "workout_exercise_id"
+          }
+        }
       },
       {
         "name": "measure",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "measure"
+          }
+        }
       }
     ],
     "parameters": {

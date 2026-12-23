@@ -20,7 +20,7 @@ impl Exercise {
             name,
             instructions,
             video_url,
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: crate::dates::now(),
             measure: "reps".to_string(),
         }
     }

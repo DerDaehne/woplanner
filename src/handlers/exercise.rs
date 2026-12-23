@@ -208,7 +208,7 @@ pub async fn show_exercise_progression(
             .into_iter()
             .rev()
             .map(|t| TrainingRow {
-                date: t.day.format("%d.%m.%Y").to_string(),
+                date: crate::dates::display(t.day),
                 sets: PastSession { days_ago: 0, sets: t.sets }.summary(timed),
             })
             .collect(),

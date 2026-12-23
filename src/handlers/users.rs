@@ -10,7 +10,6 @@ use axum::{
     response::{Html, IntoResponse},
     routing::{get, post},
 };
-use chrono::Datelike;
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use tower_sessions::Session;
@@ -71,7 +70,7 @@ impl NextWorkout {
 /// im Wechsel, der am längsten her ist. Freie Pläne wählt der Nutzer selbst.
 async fn next_workout(database_pool: &SqlitePool, user_id: &str) -> Result<Option<NextWorkout>, AppError> {
     let today = dates::today();
-    let weekday = today.weekday().num_days_from_sunday() as i32;
+    let weekday = today.weekday().number_days_from_sunday() as i32;
     let today = today.to_string();
     Ok(sqlx::query_as!(
         NextWorkout,

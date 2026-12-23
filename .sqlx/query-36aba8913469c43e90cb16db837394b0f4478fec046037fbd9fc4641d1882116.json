@@ -6,27 +6,57 @@
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "weight: f32",
         "ordinal": 1,
-        "type_info": "Float"
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "weight"
+          }
+        }
       },
       {
         "name": "reps: i32",
         "ordinal": 2,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "reps"
+          }
+        }
       },
       {
         "name": "measure",
         "ordinal": 3,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "measure"
+          }
+        }
       },
       {
         "name": "notes",
         "ordinal": 4,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "completed_sets",
+            "name": "notes"
+          }
+        }
       }
     ],
     "parameters": {

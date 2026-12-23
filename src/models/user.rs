@@ -45,7 +45,7 @@ impl User {
         Self {
             id: Uuid::new_v4().to_string(),
             name,
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: crate::dates::now(),
             available_weights: None,
             rest_seconds: 90,
         }
