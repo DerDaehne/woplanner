@@ -1,9 +1,13 @@
 /* Was WOPlanner zu Rekta ergänzt. Farben, Größen und Abstände nur aus --rk-*. */
 .wo-app { margin: 0; min-height: 100dvh; padding-bottom: calc(var(--rk-appbar-height) + env(safe-area-inset-bottom)); }
 /* Versuch: iOS zeichnet in der installierten App oben weich, Titel wirken dort
-   verwaschen. Eine deckende Fläche hinter der Statusleiste soll das verhindern. */
-.wo-app { padding-top: env(safe-area-inset-top, 0px); }
-.wo-app::before { content: ''; position: fixed; inset: 0 0 auto; z-index: var(--rk-layer-banner); height: env(safe-area-inset-top, 0px); background: var(--rk-bg); }
+   verwaschen. Ein deckendes, festes Element am oberen Rand soll das verhindern.
+   Der Rand der Statusleiste kann dort 0 sein, darum die Mindesthöhe. */
+.wo-strip { display: none; }
+@media (display-mode: standalone) {
+  .wo-app { --wo-strip: max(env(safe-area-inset-top, 0px), 12px); padding-top: var(--wo-strip); }
+  .wo-strip { display: block; position: fixed; inset: 0 0 auto; z-index: var(--rk-layer-banner); height: var(--wo-strip); background-color: var(--rk-bg); }
+}
 .wo-page { max-width: 40rem; padding-inline: var(--rk-space-m); }
 @media (min-width: 760px) { .wo-page { padding-inline: var(--rk-space-xl); } }
 
