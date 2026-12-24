@@ -20,7 +20,7 @@ WOPlanner is a Progressive Web App (PWA) for tracking strength training workouts
 
 ### Frontend
 - **Interactivity:** HTMX 1.9.12
-- **Design System:** Rekta 0.7.0, unverändert unter `static/rekta/` (Notiz `adr-003-woplanner-rekta-design`)
+- **Design System:** Rekta 0.8.0, unverändert unter `static/rekta/` (Notiz `adr-003-woplanner-rekta-design`)
 - **Eigenes CSS/JS:** `static/css/app.css`, `static/js/app.js`
 - **Icons:** SVG-Sprite: Rektas `templates/rekta_icons.svg` plus eigene `wo-i-*` in `templates/icons.html`, keine Emoji
 

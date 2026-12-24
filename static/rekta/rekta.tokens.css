@@ -176,6 +176,7 @@
   --rk-duration-stale: 30000ms;
   --rk-duration-restore: 5000ms;
   --rk-duration-type-ahead: 1000ms;
+  --rk-duration-second-press: 500ms;
   --rk-duration-level: 1500ms;
   --rk-layer-sticky: 10;
   --rk-layer-appbar: 20;
