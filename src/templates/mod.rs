@@ -16,7 +16,7 @@ pub struct ErrorPage {
 pub fn asset_version() -> &'static str {
     static VERSION: LazyLock<String> = LazyLock::new(|| {
         let mut hasher = DefaultHasher::new();
-        for path in ["static/css/app.css", "static/js/app.js", "static/rekta/SHA256SUMS"] {
+        for path in ["static/css/app.css", "static/js/app.js", "static/js/training.js", "static/rekta/SHA256SUMS"] {
             std::fs::read(path).unwrap_or_default().hash(&mut hasher);
         }
         format!("{:x}", hasher.finish())
@@ -56,8 +56,7 @@ mod tests {
             .flat_map(|text| text.split('.').skip(1))
             .map(|rest| rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').next().unwrap())
             .collect();
-        let hooks = BTreeSet::from(["wo-chart"]);
-        let unknown: Vec<_> = used.iter().filter(|c| !defined.contains(*c) && !hooks.contains(*c)).collect();
+        let unknown: Vec<_> = used.iter().filter(|c| !defined.contains(*c)).collect();
         assert!(unknown.is_empty(), "nicht definiert: {unknown:?}");
         let unused: Vec<_> = defined.iter().filter(|c| c.starts_with("wo-") && !used.contains(*c)).collect();
         assert!(unused.is_empty(), "nie benutzt: {unused:?}");

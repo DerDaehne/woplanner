@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO completed_sets (id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT (id) DO UPDATE SET weight = excluded.weight, reps = excluded.reps\n         WHERE active_workout_id = excluded.active_workout_id AND workout_exercise_id = excluded.workout_exercise_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "07e94f43cd81c72c232d7aef886afd18242f03e2e512254e172fcf5c8e7a5f4c"
+}

@@ -41,7 +41,6 @@ pub struct DashboardTemplate {
     pub active_workout: Option<ActiveWorkout>,
     pub active_name: String,
     pub next_workout: Option<NextWorkout>,
-    pub last_training: Option<String>,
     pub stats: DashboardStats,
 }
 
@@ -253,7 +252,6 @@ pub async fn dashboard(
         active_workout,
         active_name,
         next_workout,
-        last_training: days.iter().max().map(|day| dates::days_ago(*day, today)),
         stats,
     };
     Ok(Html(template.render()?).into_response())
@@ -311,6 +309,6 @@ mod tests {
         run_sql(&pool, &["INSERT INTO completed_workouts VALUES ('c3', 'u', 'w', '', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 40, 2, 0, NULL, '')"]).await;
         assert_eq!(next().await, "A");
         let page = TestApp::logged_in_as(router(), &pool, "u").await.get("/dashboard").await.body;
-        assert!(page.contains("als nächstes") && page.contains("letztes training heute"), "{page}");
+        assert!(page.contains("als nächstes"), "{page}");
     }
 }

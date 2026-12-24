@@ -19,7 +19,7 @@
 .wo-entry > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wo-links .rk-facts, .wo-entry .rk-facts { display: block; font-weight: var(--rk-font-weight-regular); }
 
-.wo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rk-space-m); align-items: end; }
+.wo-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--rk-space-m); align-items: start; }
 .wo-fields .rk-input { width: 100%; min-width: 0; }
 .wo-fields .rk-stepper > .rk-input { flex: 1; width: 3em; }
 .wo-form > * + * { margin-top: var(--rk-space-m); }
@@ -27,8 +27,29 @@
 .wo-form .rk-stepper { display: flex; }
 .wo-text { white-space: pre-line; }
 
-/* Pause zwischen zwei Sätzen */
-.wo-rest { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--rk-space-s) var(--rk-space-m); }
+/* Nächster Satz und Pause teilen sich einen Platz: nichts darunter springt */
+.wo-block { display: grid; }
+.wo-block > div { grid-area: 1 / 1; min-width: 0; }
+.wo-goal { font-size: min(var(--rk-font-size-hero), 11vw); white-space: nowrap; }
+.wo-block > [inert], .wo-block:has(> #rest[inert]) + .rk-actions { visibility: hidden; }
+
+/* Verlauf: am Telefon eine Zeile mit Angaben darunter, breit in Spalten */
+.wo-training > .rk-facts > span:not(:empty) ~ span:not(:empty)::before { content: ' · '; }
+@media (min-width: 760px) {
+  .wo-page:has(> .wo-history) { max-width: 60rem; }
+  .wo-history .wo-training { flex: 1; display: grid; grid-template-columns: 7rem 1fr 6rem 5rem 6rem; gap: var(--rk-space-m); align-items: baseline; }
+  .wo-history .wo-training > .rk-facts { display: contents; }
+  .wo-history .wo-training > .rk-facts > span { text-align: end; font-variant-numeric: tabular-nums; }
+  .wo-history .wo-training > .rk-facts > span:first-child { order: -1; text-align: start; }
+  .wo-history .wo-training > .rk-facts > span::before { content: none !important; }
+}
+.wo-history > .rk-rows + .rk-group { margin-top: var(--rk-space-xl); }
+.wo-history > .rk-group + .rk-rows { margin-top: var(--rk-space-xs); }
+
+/* Volle Daten sind am Telefon zu breit für mehr als Anfang und Ende. */
+.wo-chart .rk-chart-x ~ .rk-chart-x:not(:last-of-type) { display: none; }
+.wo-page [role=tabpanel] > * + * { margin-top: var(--rk-space-m); }
+.wo-page [role=tabpanel] > .rk-kicker + *, .wo-page [role=tabpanel] > .rk-hero + * { margin-top: var(--rk-space-xs); }
 
 /* Der Wochentag zählt nur bei wöchentlichen Plänen */
 .wo-weekday { display: none; }

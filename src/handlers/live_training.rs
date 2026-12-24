@@ -1,11 +1,10 @@
-use crate::dates::days_ago;
 use crate::error::AppError;
 use crate::handlers::workouts::plan_exercises;
 use crate::models::{
     ActiveWorkout, CompleteSetForm, CompletedSet, CompletedSetDetail, CompletedWorkout,
     FinishTrainingForm, SetForm, StartWorkoutForm, User, WorkoutExerciseDetail,
 };
-use crate::training::{PastSession, PastSet, kg, personal_record, suggest, too_heavy_hint};
+use crate::training::{PastSession, PastSet, amount, kg, ladder, personal_record, suggest, too_heavy_hint};
 use askama::Template;
 use axum::{
     Form, Router,
@@ -21,18 +20,26 @@ use tower_sessions::Session;
 #[derive(Template)]
 #[template(path = "live_training/active.html")]
 pub struct LiveTrainingTemplate {
+    /// Unter dieser Adresse zeigt ein Neuladen dieselbe Übung.
+    pub address: String,
     pub training: ActiveWorkout,
     pub workout_name: String,
     pub entries: Vec<PlanEntry>,
     /// `None`, wenn alle Sätze geschafft sind und nichts gewählt ist.
     pub current: Option<PlanEntry>,
+    /// Sätze der gewählten Übung, neuester zuerst.
     pub sets: Vec<CompletedSetDetail>,
     pub sets_done: i32,
     pub sets_planned: i32,
     pub any_sets: bool,
     /// Vorbelegung: das zuletzt benutzte Gewicht, sonst der Vorschlag.
     pub weight_prefill: String,
-    pub reps_prefill: String,
+    pub reps_prefill: i32,
+    /// Der nächste Satz, groß: "82,5 kg × 8".
+    pub goal: String,
+    /// Wählbare Gewichte für + und −, mit Leerzeichen getrennt.
+    pub weight_steps: String,
+    pub rest_seconds: i64,
     pub rest: Option<Rest>,
     pub current_user: Option<User>,
     pub personal_record: Option<String>,
@@ -210,8 +217,11 @@ async fn all_sets(
 
 /// Was vor dem Satz auf dem Bildschirm steht.
 pub struct NextSet {
+    /// "letztes Mal, satz 3: 80 kg × 7"
     pub last_time: Option<String>,
-    pub suggestion: String,
+    /// Steht vor der Begründung. Ab dem zweiten Satz folgt das Feld dem letzten
+    /// Satz, dann ist nur noch die Zahl der Sätze zu erklären.
+    pub question: Option<String>,
     /// Weniger Sätze als im Plan: dann muss die Begründung sichtbar sein.
     pub fewer_sets: bool,
     pub reason: String,
@@ -261,14 +271,26 @@ pub async fn show_live_training(
     Query(choice): Query<Choice>,
     State(database_pool): State<SqlitePool>,
     session: Session,
-) -> Result<impl IntoResponse, AppError> {
+) -> Result<Response, AppError> {
     let (training, user) = own_training(&database_pool, &session, &training_id).await?;
+    training_page(&database_pool, &session, training, user, choice.uebung.as_deref()).await
+}
+
+/// Die ganze Seite. Auch die Antwort auf jede Änderung an einem Satz, damit der
+/// Browser ohne zweite Anfrage weiß, wie es weitergeht.
+async fn training_page(
+    database_pool: &SqlitePool,
+    session: &Session,
+    training: ActiveWorkout,
+    user: User,
+    wanted: Option<&str>,
+) -> Result<Response, AppError> {
     let workout_name = sqlx::query_scalar!("SELECT name FROM workouts WHERE id = ?", training.workout_id)
-        .fetch_one(&database_pool)
+        .fetch_one(database_pool)
         .await?;
 
-    let mut entries = plan_with_progress(&database_pool, &training).await?;
-    let current = mark_current(&mut entries, choice.uebung.as_deref());
+    let mut entries = plan_with_progress(database_pool, &training).await?;
+    let current = mark_current(&mut entries, wanted);
     let sets_planned = entries.iter().map(|e| e.plan.target_sets).sum();
     // Zusatzsätze gleichen keine ausgelassenen aus.
     let sets_done = entries.iter().map(|e| e.done.min(e.plan.target_sets)).sum();
@@ -280,44 +302,53 @@ pub async fn show_live_training(
         r#"SELECT cs.id, cs.weight as "weight: f32", cs.reps as "reps: i32", e.measure, cs.notes
            FROM completed_sets cs JOIN exercises e ON e.id = cs.exercise_id
            WHERE cs.active_workout_id = ? AND cs.workout_exercise_id = ?
-           ORDER BY cs.set_number, cs.completed_at"#,
-        training_id,
+           ORDER BY cs.set_number DESC, cs.completed_at DESC"#,
+        training.id,
         entry_id
     )
-    .fetch_all(&database_pool)
+    .fetch_all(database_pool)
     .await?;
 
     let mut next_set = None;
     let mut weight_prefill = String::new();
-    let mut reps_prefill = String::new();
+    let mut reps_prefill = 0;
+    let mut goal = String::new();
     if let Some(entry) = &current {
-        let sessions = last_sessions(&database_pool, &user.id, &entry.plan.exercise_id).await?;
+        let sessions = last_sessions(database_pool, &user.id, &entry.plan.exercise_id).await?;
         let target = entry.plan.training_target();
         let suggestion = suggest(&sessions, &target, &user.weights());
-        let weight = sets.last().map_or(suggestion.weight, |last| last.weight);
+        let weight = sets.first().map_or(suggestion.weight, |last| last.weight);
         weight_prefill = weight.map(kg).unwrap_or_default();
-        reps_prefill = suggestion.reps.to_string();
+        reps_prefill = suggestion.reps;
+        goal = amount(weight, reps_prefill, target.timed);
 
-        let unit = if target.timed { " s" } else { "" };
-        let weight = suggestion.weight.map(|w| format!("{} kg × ", kg(w))).unwrap_or_default();
+        let fewer_sets = suggestion.sets < target.sets;
+        let what = [
+            fewer_sets.then(|| format!("nur {} Sätze", suggestion.sets)),
+            sets.is_empty().then(|| amount(suggestion.weight, suggestion.reps, target.timed)),
+        ];
+        let what: Vec<String> = what.into_iter().flatten().collect();
         next_set = Some(NextSet {
-            last_time: sessions.first().map(|s| {
-                let today = crate::dates::today();
-                let day = today - time::Duration::days(s.days_ago);
-                format!("{}: {}", days_ago(day, today), s.summary(target.timed))
+            last_time: sessions.first().map(|last| match last.sets.get(sets.len()) {
+                Some(set) => format!("letztes Mal, satz {}: {}", sets.len() + 1, amount(set.weight, set.reps, target.timed)),
+                None if last.sets.len() == 1 => "letztes Mal: 1 Satz".into(),
+                None => format!("letztes Mal: {} Sätze", last.sets.len()),
             }),
-            suggestion: if suggestion.sets < target.sets {
-                format!("nur {} Sätze, {weight}{}{unit}", suggestion.sets, suggestion.reps)
-            } else {
-                format!("{weight}{}{unit}", suggestion.reps)
-            },
-            fewer_sets: suggestion.sets < target.sets,
+            question: (!what.is_empty()).then(|| format!("warum {}", what.join(", "))),
+            fewer_sets,
             reason: suggestion.reason,
         });
     }
 
     let template = LiveTrainingTemplate {
-        rest: rest_after_last_set(&database_pool, &training.id, user.rest_seconds).await?,
+        address: match wanted.zip(entry_id) {
+            Some((_, entry)) => format!("/live-training/{}?uebung={entry}", training.id),
+            None => format!("/live-training/{}", training.id),
+        },
+        goal,
+        weight_steps: ladder(&user.weights()).iter().map(f32::to_string).collect::<Vec<_>>().join(" "),
+        rest_seconds: user.rest_seconds,
+        rest: rest_after_last_set(database_pool, &training.id, user.rest_seconds).await?,
         personal_record: session.remove("personal_record").await?,
         too_heavy_hint: session.remove("too_heavy_hint").await?,
         removed_set: session.remove("removed_notice").await?,
@@ -334,7 +365,7 @@ pub async fn show_live_training(
         reps_prefill,
         next_set,
     };
-    Ok(Html(template.render()?))
+    Ok(Html(template.render()?).into_response())
 }
 
 async fn rest_after_last_set(
@@ -385,17 +416,27 @@ pub async fn complete_set(
     )
     .fetch_one(&database_pool)
     .await?;
-    let completed = CompletedSet::new(
+    let mut completed = CompletedSet::new(
         training_id.clone(),
         entry.plan.exercise_id.clone(),
         set_number,
         set.weight,
         set.reps,
     );
+    if let Some(id) = form.set_id.as_deref().and_then(|id| uuid::Uuid::parse_str(id).ok()) {
+        completed.id = id.to_string();
+    }
+    let is_new = sqlx::query_scalar!("SELECT id FROM completed_sets WHERE id = ?", completed.id)
+        .fetch_optional(&database_pool)
+        .await?
+        .is_none();
 
+    // Noch einmal gesendet, weil die Antwort ausblieb: es gelten die letzten Werte.
     sqlx::query!(
         "INSERT INTO completed_sets (id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET weight = excluded.weight, reps = excluded.reps
+         WHERE active_workout_id = excluded.active_workout_id AND workout_exercise_id = excluded.workout_exercise_id",
         completed.id,
         completed.active_workout_id,
         completed.exercise_id,
@@ -411,7 +452,7 @@ pub async fn complete_set(
     .await?;
 
     let done = PastSet { weight: completed.weight, reps: completed.reps };
-    if let Some(record) = personal_record(&earlier_sets, done, timed) {
+    if is_new && let Some(record) = personal_record(&earlier_sets, done, timed) {
         session.insert("personal_record", record).await?;
     }
     if let Some(hint) = too_heavy_hint(done, entry.plan.training_target().rep_min, &user.weights()) {
@@ -419,15 +460,12 @@ pub async fn complete_set(
     }
 
     // Bei der gewählten Übung bleiben, bis ihre Sätze voll sind.
-    if entry.done + 1 < entry.plan.target_sets {
-        go_to(&format!("/live-training/{training_id}?uebung={}", entry.plan.id))
-    } else {
-        go_to(&format!("/live-training/{training_id}"))
-    }
+    let is_open = entry.done + i32::from(is_new) < entry.plan.target_sets;
+    training_page(&database_pool, &session, training, user, is_open.then_some(entry.plan.id.as_str())).await
 }
 
-/// Zurück zu der Übung, zu der der Satz gehört.
-async fn back_to_set_exercise(
+/// Planeintrag des Satzes, und ob er Sekunden zählt.
+async fn entry_of_set(
     database_pool: &SqlitePool,
     training_id: &str,
     set_id: &str,
@@ -442,8 +480,7 @@ async fn back_to_set_exercise(
     .fetch_optional(database_pool)
     .await?
     .ok_or_else(|| AppError::NotFound("Diesen Satz gibt es nicht mehr.".into()))?;
-    let entry = set.workout_exercise_id.unwrap_or_default();
-    Ok((format!("/live-training/{training_id}?uebung={entry}"), set.measure == "seconds"))
+    Ok((set.workout_exercise_id.unwrap_or_default(), set.measure == "seconds"))
 }
 
 pub async fn update_set(
@@ -452,8 +489,8 @@ pub async fn update_set(
     session: Session,
     Form(form): Form<SetForm>,
 ) -> Result<Response, AppError> {
-    own_training(&database_pool, &session, &training_id).await?;
-    let (address, timed) = back_to_set_exercise(&database_pool, &training_id, &set_id).await?;
+    let (training, user) = own_training(&database_pool, &session, &training_id).await?;
+    let (entry, timed) = entry_of_set(&database_pool, &training_id, &set_id).await?;
     let set = form.checked(timed).map_err(AppError::BadRequest)?;
     sqlx::query!(
         "UPDATE completed_sets SET weight = ?, reps = ?, notes = ? WHERE id = ?",
@@ -464,7 +501,7 @@ pub async fn update_set(
     )
     .execute(&database_pool)
     .await?;
-    go_to(&address)
+    training_page(&database_pool, &session, training, user, Some(&entry)).await
 }
 
 pub async fn delete_set(
@@ -472,8 +509,8 @@ pub async fn delete_set(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<Response, AppError> {
-    own_training(&database_pool, &session, &training_id).await?;
-    let (address, timed) = back_to_set_exercise(&database_pool, &training_id, &set_id).await?;
+    let (training, user) = own_training(&database_pool, &session, &training_id).await?;
+    let (entry, timed) = entry_of_set(&database_pool, &training_id, &set_id).await?;
     let removed = sqlx::query_as!(
         RemovedSet,
         r#"SELECT id, active_workout_id, exercise_id, workout_exercise_id, set_number, weight, reps, notes, completed_at, created_at
@@ -492,7 +529,7 @@ pub async fn delete_set(
     session.insert("removed_set", &removed).await?;
     session.insert("removed_notice", shown.display()).await?;
     sqlx::query!("DELETE FROM completed_sets WHERE id = ?", set_id).execute(&database_pool).await?;
-    go_to(&address)
+    training_page(&database_pool, &session, training, user, Some(&entry)).await
 }
 
 /// Den zuletzt gelöschten Satz unverändert zurückholen.
@@ -501,7 +538,7 @@ pub async fn restore_set(
     State(database_pool): State<SqlitePool>,
     session: Session,
 ) -> Result<Response, AppError> {
-    own_training(&database_pool, &session, &training_id).await?;
+    let (training, user) = own_training(&database_pool, &session, &training_id).await?;
     let set = session
         .remove::<RemovedSet>("removed_set")
         .await?
@@ -523,8 +560,8 @@ pub async fn restore_set(
     )
     .execute(&database_pool)
     .await?;
-    let (address, _) = back_to_set_exercise(&database_pool, &training_id, &set.id).await?;
-    go_to(&address)
+    let (entry, _) = entry_of_set(&database_pool, &training_id, &set.id).await?;
+    training_page(&database_pool, &session, training, user, Some(&entry)).await
 }
 
 /// Training ohne Spur beenden: Sätze und Training verschwinden.
@@ -630,18 +667,21 @@ mod tests {
             "INSERT INTO completed_sets VALUES ('s2', 'old', 'e', 2, 17.5, 10, NULL, '2026-01-20T10:05:00Z', '', NULL)",
         ]).await;
         let page = app.get("/live-training/a").await.body;
-        assert!(page.contains("vor 337 Tagen: 17,5 kg × 12 · 17,5 kg × 10"), "{page}");
+        assert!(page.contains("letztes Mal, satz 1: 17,5 kg × 12"), "{page}");
         assert!(page.contains("<details open><summary>warum nur 2 Sätze, 12,5 kg × 8"));
-        assert!(page.contains(r#"value="12,5""#));
+        assert!(page.contains(r#"value="12,5""#) && page.contains(">12,5 kg × 8</p>"));
+
+        // Danach folgt das Feld dem letzten Satz, die Begründung nennt kein anderes Gewicht mehr.
+        let page = app.post("/live-training/a/sets", "entry_id=we&weight=15&reps=8").await.body;
+        assert!(page.contains("letztes Mal, satz 2: 17,5 kg × 10") && page.contains(">15 kg × 8</p>"), "{page}");
+        assert!(page.contains("<summary>warum nur 2 Sätze</summary>"));
     }
 
     #[sqlx::test(migrations = "./migrations")]
     async fn first_set_is_no_record_and_a_better_one_is_shown_once(pool: SqlitePool) {
         let app = app(&pool).await;
-        app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=8").await;
-        assert!(!app.get("/live-training/a").await.body.contains("neuer rekord"));
-        app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=9").await;
-        assert!(app.get("/live-training/a").await.body.contains("8 → 9 Wdh. mit 10 kg"));
+        assert!(!app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=8").await.body.contains("neuer rekord"));
+        assert!(app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=9").await.body.contains("8 → 9 Wdh. mit 10 kg"));
         assert!(!app.get("/live-training/a").await.body.contains("neuer rekord"));
     }
 
@@ -651,6 +691,25 @@ mod tests {
         assert!(app.get("/live-training/a").await.body.contains(r#"value="10""#));
         app.post("/live-training/a/sets", "entry_id=we&weight=12,5&reps=8").await;
         assert!(app.get("/live-training/a").await.body.contains(r#"value="12,5""#));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_set_sent_twice_is_stored_once_and_the_answer_shows_the_next(pool: SqlitePool) {
+        let app = app(&pool).await;
+        let send = |id: u8, reps: u8| format!("entry_id=we&set_id=00000000-0000-4000-8000-00000000000{id}&weight=10&reps={reps}");
+        app.post("/live-training/a/sets", &send(1, 8)).await;
+        assert!(app.post("/live-training/a/sets", &send(2, 9)).await.body.contains("satz 3 von 3 fertig"));
+        // Die Antwort kam nicht an, die Wiederholungen sind inzwischen berichtigt.
+        let again = app.post("/live-training/a/sets", &send(2, 10)).await.body;
+        assert!(again.contains("satz 3 von 3 fertig") && again.contains("<b>10 kg × 10</b>"), "{again}");
+        assert!(!again.contains("<b>10 kg × 9</b>") && !again.contains("neuer rekord"), "{again}");
+        assert!(again.contains(r#"data-address="/live-training/a?uebung=we""#));
+
+        let last = app.post("/live-training/a/sets", &send(3, 9)).await.body;
+        assert!(last.contains("Alles geschafft.") && last.contains("fertig · 3 / 3"));
+        assert!(last.contains(r#"data-address="/live-training/a""#));
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM completed_sets").fetch_one(&pool).await.unwrap();
+        assert_eq!(count, 3);
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -695,8 +754,7 @@ mod tests {
         app.post("/live-training/a/sets", "entry_id=we&weight=100&reps=8").await;
         let id: String = sqlx::query_scalar("SELECT id FROM completed_sets").fetch_one(&pool).await.unwrap();
         assert_eq!(app.post(&format!("/live-training/a/sets/{id}"), "weight=10&reps=8&notes=").await.status, 200);
-        app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=9").await;
-        assert!(app.get("/live-training/a").await.body.contains("neuer rekord"));
+        assert!(app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=9").await.body.contains("neuer rekord"));
         assert_eq!(app.post(&format!("/live-training/a/sets/{id}/delete"), "").await.status, 200);
         assert_eq!(app.post(&format!("/live-training/a/sets/{id}/delete"), "").await.status, 404);
         let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM completed_sets").fetch_one(&pool).await.unwrap();
@@ -732,9 +790,9 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn rest_starts_with_the_set_and_can_be_switched_off(pool: SqlitePool) {
         let app = app(&pool).await;
-        assert!(!app.get("/live-training/a").await.body.contains("id=\"rest\""));
-        app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=8").await;
-        assert!(app.get("/live-training/a").await.body.contains("data-left=\"9") || app.get("/live-training/a").await.body.contains("data-left=\"8"));
+        assert!(!app.get("/live-training/a").await.body.contains("data-left"));
+        let page = app.post("/live-training/a/sets", "entry_id=we&weight=10&reps=8").await.body;
+        assert!(page.contains("data-left=\"9") || page.contains("data-left=\"8"));
         run_sql(&pool, &["UPDATE users SET rest_seconds = 0"]).await;
         assert!(!app.get("/live-training/a").await.body.contains("id=\"rest\""));
     }
@@ -746,8 +804,7 @@ mod tests {
         let row = "SELECT id || set_number || weight || reps || notes || completed_at || workout_exercise_id FROM completed_sets";
         let before: String = sqlx::query_scalar(row).fetch_one(&pool).await.unwrap();
         let id: String = sqlx::query_scalar("SELECT id FROM completed_sets").fetch_one(&pool).await.unwrap();
-        app.post(&format!("/live-training/a/sets/{id}/delete"), "").await;
-        assert!(app.get("/live-training/a").await.body.contains("7,5 kg × 8 gelöscht"));
+        assert!(app.post(&format!("/live-training/a/sets/{id}/delete"), "").await.body.contains("7,5 kg × 8 gelöscht"));
         assert!(!app.get("/live-training/a").await.body.contains("× 8 gelöscht"));
         assert_eq!(app.post("/live-training/a/sets/restore", "").await.status, 200);
         assert_eq!(sqlx::query_scalar::<_, String>(row).fetch_one(&pool).await.unwrap(), before);

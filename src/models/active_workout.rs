@@ -155,12 +155,7 @@ impl CompletedSetDetail {
 
     /// "12,5 kg × 8", "10 Wdh." oder "45 s".
     pub fn display(&self) -> String {
-        match (self.weight, self.is_timed()) {
-            (Some(weight), true) => format!("{} kg × {} s", crate::training::kg(weight), self.reps),
-            (Some(weight), false) => format!("{} kg × {}", crate::training::kg(weight), self.reps),
-            (None, true) => format!("{} s", self.reps),
-            (None, false) => format!("{} Wdh.", self.reps),
-        }
+        crate::training::amount(self.weight, self.reps, self.is_timed())
     }
 }
 
@@ -271,6 +266,8 @@ pub struct StartWorkoutForm {
 pub struct CompleteSetForm {
     /// Zeile in workout_exercises.
     pub entry_id: String,
+    /// Vom Browser vergeben. Kommt sie zweimal, ist es derselbe Satz.
+    pub set_id: Option<String>,
     #[serde(flatten)]
     pub set: SetForm,
 }

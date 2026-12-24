@@ -24,8 +24,12 @@ pub fn display(day: Date) -> String {
     day.format(format_description!("[day].[month].[year]")).expect("fixed format")
 }
 
-pub fn display_short(day: Date) -> String {
-    day.format(format_description!("[day].[month].[year repr:last_two]")).expect("fixed format")
+/// "Dezember 2026"
+pub fn month_display(day: Date) -> String {
+    const NAMES: [&str; 12] = [
+        "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember",
+    ];
+    format!("{} {}", NAMES[day.month() as usize - 1], day.year())
 }
 
 pub fn today() -> Date {
@@ -89,7 +93,7 @@ mod tests {
         assert_eq!(stamp(parse(stored).unwrap()), stored);
         assert_eq!(stamp(parse("2026-12-23T11:32:26.5+01:00").unwrap()), "2026-12-23T10:32:26.500000000+00:00");
         assert_eq!(parse_day("2026-12-24T00:30:00+01:00"), Some(day("2026-12-23")));
-        assert_eq!((display(day("2026-01-05")), display_short(day("2026-01-05"))), ("05.01.2026".into(), "05.01.26".into()));
+        assert_eq!((display(day("2026-01-05")), month_display(day("2026-03-05"))), ("05.01.2026".into(), "März 2026".into()));
     }
 
     #[test]

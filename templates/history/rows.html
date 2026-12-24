@@ -1,7 +1,7 @@
 <ul class="rk-rows wo-links">
   {% for workout in workouts %}
   <li><a href="/history/{{ workout.id }}">
-    <span><b>{{ workout.workout_name }}</b><span class="rk-facts">{{ workout.facts() }}</span></span>
+    <span class="wo-training"><b>{{ workout.workout_name }}</b><span class="rk-facts">{% for fact in workout.facts() %}<span>{{ fact }}</span>{% endfor %}</span></span>
     <svg class="rk-icon" aria-hidden="true"><use href="#rk-i-chevron-right"/></svg>
   </a></li>
   {% endfor %}

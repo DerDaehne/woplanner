@@ -71,13 +71,9 @@ impl PastSession {
     }
 
     pub fn summary(&self, timed: bool) -> String {
-        let unit = if timed { " s" } else { "" };
         self.sets
             .iter()
-            .map(|s| match s.weight {
-                Some(w) => format!("{} kg × {}{unit}", kg(w), s.reps),
-                None => format!("{}{unit}", s.reps),
-            })
+            .map(|s| amount(s.weight, s.reps, timed))
             .collect::<Vec<_>>()
             .join(" · ")
     }
@@ -88,8 +84,32 @@ pub fn kg(weight: f32) -> String {
     weight.to_string().replace('.', ",")
 }
 
+/// "12,5 kg × 8", "10 Wdh." oder "45 s". Zahl und Einheit brechen nicht auseinander.
+pub fn amount(weight: Option<f32>, reps: i32, timed: bool) -> String {
+    match (weight, timed) {
+        (Some(weight), true) => format!("{}\u{a0}kg ×\u{a0}{reps}\u{a0}s", kg(weight)),
+        (Some(weight), false) => format!("{}\u{a0}kg ×\u{a0}{reps}", kg(weight)),
+        (None, true) => format!("{reps}\u{a0}s"),
+        (None, false) => format!("{reps}\u{a0}Wdh."),
+    }
+}
+
+/// Zum Lesen, nicht für Eingabefelder: "1.240,5".
+pub fn grouped(number: f32) -> String {
+    let text = kg(number);
+    let (whole, rest) = text.split_at(text.find(',').unwrap_or(text.len()));
+    let mut out = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(digit);
+    }
+    out + rest
+}
+
 /// Die wählbaren Gewichte. Ohne eigene Angabe übliche Stufen.
-fn ladder(owned: &[f32]) -> Vec<f32> {
+pub fn ladder(owned: &[f32]) -> Vec<f32> {
     if !owned.is_empty() {
         return owned.to_vec();
     }

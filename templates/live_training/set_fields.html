@@ -1,0 +1,10 @@
+<div class="wo-fields">
+  <div class="rk-field">
+    <label class="rk-label" for="weight-{{ field_id }}">gewicht, kg</label>
+    <div class="rk-stepper" data-weights="{{ weight_steps }}"><button type="button" data-rk-step="-1" aria-label="leichter">−</button><input class="rk-input" id="weight-{{ field_id }}" name="weight" inputmode="decimal" autocomplete="off" pattern="[0-9]+([.,][0-9]*)?" placeholder="körper" value="{{ weight_value }}" data-error="Trag das Gewicht als Zahl ein, etwa 82,5."><button type="button" data-rk-step="1" aria-label="schwerer">+</button></div>
+  </div>
+  <div class="rk-field">
+    <label class="rk-label" for="reps-{{ field_id }}">{% if timed %}sekunden{% else %}wiederholungen{% endif %}</label>
+    <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps-{{ field_id }}" name="reps" min="1" max="{% if timed %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ reps_value }}" data-error="Trag eine ganze Zahl von 1 bis {% if timed %}3600{% else %}100{% endif %} ein."><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
+  </div>
+</div>

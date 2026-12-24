@@ -1,5 +1,6 @@
 use crate::error::AppError;
 use crate::models::{CompletedSetDetail, User};
+use crate::training::grouped;
 use askama::Template;
 use axum::{
     Router,
@@ -14,9 +15,30 @@ use tower_sessions::Session;
 #[template(path = "history/list.html")]
 pub struct HistoryListTemplate {
     pub current_user: Option<User>,
-    pub workouts: Vec<CompletedWorkoutWithName>,
-    /// "18 Trainings · 11,8 t bewegt"
+    pub months: Vec<Month>,
+    /// Ältere Trainings stehen nicht mehr in der Liste.
+    pub is_cut: bool,
+    /// "18 Trainings · 11.800 kg bewegt"
     pub totals: String,
+}
+
+pub struct Month {
+    /// "Dezember 2026"
+    pub name: String,
+    pub workouts: Vec<CompletedWorkoutWithName>,
+}
+
+/// Je Monat eine Gruppe, in der Reihenfolge der Trainings.
+fn by_month(workouts: Vec<CompletedWorkoutWithName>) -> Vec<Month> {
+    let mut months: Vec<Month> = Vec::new();
+    for workout in workouts {
+        let name = crate::dates::parse_day(&workout.completed_at).map(crate::dates::month_display).unwrap_or_default();
+        match months.last_mut().filter(|month| month.name == name) {
+            Some(month) => month.workouts.push(workout),
+            None => months.push(Month { name, workouts: vec![workout] }),
+        }
+    }
+    months
 }
 
 #[derive(Template)]
@@ -51,15 +73,17 @@ impl CompletedWorkoutWithName {
         crate::dates::day_display(&self.completed_at)
     }
 
-    /// "42 min · 14 Sätze · 1240 kg", ohne Teile, die nichts aussagen.
-    pub fn facts_without_date(&self) -> String {
+    /// Datum, Dauer, Sätze, Gewicht. Was nichts aussagt, bleibt leer: in der
+    /// breiten Liste ist jede Angabe eine Spalte.
+    pub fn facts(&self) -> [String; 4] {
         let sets = if self.total_sets == 1 { "1 Satz".into() } else { format!("{} Sätze", self.total_sets) };
-        let volume = (self.total_volume_kg > 0.0).then(|| format!("{:.0} kg", self.total_volume_kg));
-        [self.duration_display(), Some(sets), volume].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+        let volume = (self.total_volume_kg > 0.0).then(|| format!("{}\u{a0}kg", grouped(self.total_volume_kg.round())));
+        [self.date_display(), self.duration_display().unwrap_or_default(), sets, volume.unwrap_or_default()]
     }
 
-    pub fn facts(&self) -> String {
-        format!("{} · {}", self.date_display(), self.facts_without_date())
+    /// "42 min · 14 Sätze · 1.240 kg"
+    pub fn facts_without_date(&self) -> String {
+        self.facts().into_iter().skip(1).filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · ")
     }
 }
 
@@ -71,11 +95,7 @@ pub struct ExerciseWithSets {
 
 fn totals(trainings: i32, volume_kg: f32) -> String {
     let count = if trainings == 1 { "1 Training".into() } else { format!("{trainings} Trainings") };
-    match volume_kg {
-        v if v >= 1000.0 => format!("{count} · {} t bewegt", format!("{:.1}", v / 1000.0).replace('.', ",")),
-        v if v > 0.0 => format!("{count} · {v:.0} kg bewegt"),
-        _ => count,
-    }
+    if volume_kg > 0.0 { format!("{count} · {}\u{a0}kg bewegt", grouped(volume_kg.round())) } else { count }
 }
 
 async fn get_current_user(session: &Session, database_pool: &SqlitePool) -> Result<Option<User>, AppError> {
@@ -125,7 +145,8 @@ pub async fn list_history(
     let template = HistoryListTemplate {
         totals: totals(sums.trainings, sums.volume),
         current_user: Some(current_user.clone()),
-        workouts,
+        is_cut: workouts.len() == 50,
+        months: by_month(workouts),
     };
 
     Ok(Html(template.render()?).into_response())
@@ -215,4 +236,25 @@ pub fn router() -> Router<SqlitePool> {
     Router::new()
         .route("/history", get(list_history))
         .route("/history/{id}", get(show_history_detail))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{TestApp, run_sql, seed_training};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn trainings_stand_under_their_month_with_grouped_numbers(pool: SqlitePool) {
+        seed_training(&pool).await;
+        run_sql(&pool, &[
+            "INSERT INTO completed_workouts VALUES ('c1', 'u', 'w', '', '2026-01-02T10:00:00Z', 0, 1, 999, NULL, '')",
+            "INSERT INTO completed_workouts VALUES ('c2', 'u', 'w', '', '2026-01-20T10:00:00Z', 42, 14, 4008.4, NULL, '')",
+            "INSERT INTO completed_workouts VALUES ('c3', 'u', 'w', '', '2025-12-30T10:00:00Z', 42, 2, 0, NULL, '')",
+        ]).await;
+        let page = TestApp::logged_in_as(router(), &pool, "u").await.get("/history").await.body;
+        assert_eq!((page.matches("Januar 2026").count(), page.matches("Dezember 2025").count()), (1, 1));
+        assert!(page.contains("3 Trainings · 5.007 kg bewegt"), "{page}");
+        assert!(page.contains("<span>20.01.2026</span><span>42 min</span><span>14 Sätze</span><span>4.008 kg</span>"));
+        assert!(page.contains("<span>02.01.2026</span><span></span><span>1 Satz</span><span>999 kg</span>"));
+    }
 }

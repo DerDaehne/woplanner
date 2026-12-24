@@ -2,16 +2,20 @@
 {% block title %}Verlauf - WOPlanner{% endblock %}
 {% block place %}<h1 class="rk-place-name">verlauf</h1>{% endblock %}
 {% block content %}
-<section class="rk-sec">
-  {% if workouts.is_empty() %}
+<section class="rk-sec wo-history">
+  {% if months.is_empty() %}
   <div class="rk-empty">
     <p>Noch kein Training abgeschlossen.</p>
     <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/workouts">plan wählen</a></p>
   </div>
   {% else %}
   <p class="rk-facts">{{ totals }}</p>
+  {% for month in months %}
+  {% let workouts = month.workouts %}
+  <h2 class="rk-group">{{ month.name }}</h2>
   {% include "history/rows.html" %}
-  {% if workouts.len() == 50 %}<p class="rk-facts">Die letzten 50 Trainings.</p>{% endif %}
+  {% endfor %}
+  {% if is_cut %}<p class="rk-facts">Die letzten 50 Trainings.</p>{% endif %}
   {% endif %}
 </section>
 {% endblock %}

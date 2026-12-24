@@ -5,14 +5,14 @@
 {% if let Some(training) = active_workout %}
 <section class="rk-sec">
   <h2 class="rk-kicker">läuft gerade</h2>
-  <p class="rk-title">{{ active_name }}</p>
+  <p class="rk-hero">{{ active_name }}</p>
   <p class="rk-facts">seit {{ training.duration_display() }}</p>
   <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/live-training/{{ training.id }}">training fortsetzen</a></p>
 </section>
 {% else if let Some(next) = next_workout %}
 <section class="rk-sec">
   <h2 class="rk-kicker">als nächstes</h2>
-  <p class="rk-title">{{ next.name }}</p>
+  <p class="rk-hero">{{ next.name }}</p>
   <p class="rk-facts">{{ next.last_display() }}</p>
   <form class="rk-actions" hx-post="/start-training" hx-swap="none">
     <input type="hidden" name="workout_id" value="{{ next.id }}">
@@ -29,10 +29,9 @@
 {% endif %}
 
 <section class="rk-sec" aria-label="kennzahlen">
-  {% if let Some(last) = last_training %}<p class="rk-facts">letztes training {{ last }}</p>{% endif %}
-  <div class="rk-tiles">
-    <div class="rk-tile"><span class="rk-stat"><b>{{ stats.workouts_this_week }}</b><span>diese woche</span></span></div>
-    <div class="rk-tile"><span class="rk-stat"><b>{{ stats.week_streak }}</b><span>{% if stats.week_streak == 1 %}woche{% else %}wochen{% endif %} in folge</span></span></div>
+  <div class="rk-figures">
+    <span class="rk-stat"><b>{{ stats.workouts_this_week }}</b><span>diese woche</span></span>
+    <span class="rk-stat"><b>{{ stats.week_streak }}</b><span>{% if stats.week_streak == 1 %}woche{% else %}wochen{% endif %} in folge</span></span>
   </div>
 </section>
 

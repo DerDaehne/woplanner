@@ -48,7 +48,8 @@ impl TestApp {
         let response = self.router.clone().oneshot(request).await.unwrap();
         let status = response.status().as_u16();
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        Reply { status, body: String::from_utf8(body.to_vec()).unwrap() }
+        // Geschützte Leerzeichen stören nur beim Vergleichen.
+        Reply { status, body: String::from_utf8(body.to_vec()).unwrap().replace('\u{a0}', " ") }
     }
 }
 

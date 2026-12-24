@@ -2,79 +2,74 @@
 {% block title %}Training - WOPlanner{% endblock %}
 {% block back %}<a class="rk-ab rk-ab-back" aria-label="zurück" href="/dashboard"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-back"/></svg><span>zurück</span></a>{% endblock %}
 {% block content %}
-<section class="rk-sec">
+{# Nach jedem Satz tauscht training.js die Teile mit data-part aus, ohne neu zu laden. #}
+<p class="rk-sr" role="status" id="said"></p>
+<div id="training" data-address="{{ address }}" data-entry="{% if let Some(entry) = current %}{{ entry.plan.id }}{% endif %}">
+<section class="rk-sec" data-part="now">
   <p class="rk-kicker">{{ workout_name }} · {{ sets_done }} von {{ sets_planned }} sätzen</p>
-  <h1 class="rk-title">{% if let Some(entry) = current %}{{ entry.plan.exercise_name }}{% else %}Alles geschafft.{% endif %}</h1>
+  <h1 class="rk-title" id="exercise">{% if let Some(entry) = current %}{{ entry.plan.exercise_name }}{% else %}Alles geschafft.{% endif %}</h1>
   <progress class="rk-progress" max="{{ sets_planned }}" value="{{ sets_done }}" aria-label="fortschritt"></progress>
 
-  {% if let Some(record) = personal_record %}
-  <div class="rk-statement" role="status"><p class="rk-kicker"><span class="rk-tag" data-status="success">PR</span> neuer rekord</p><p>{{ record }}</p></div>
-  {% endif %}
-  {% if let Some(hint) = too_heavy_hint %}
-  <p role="status"><span class="rk-tag" data-status="warning">zu schwer</span> {{ hint }}</p>
-  {% endif %}
-
-  {% if let Some(rest) = rest %}
-  <div class="wo-rest" id="rest" data-left="{{ rest.seconds_left }}" data-set="{{ rest.set_id }}" hidden>
-    <span><span class="rk-kicker" id="rest-label">pause</span><br><span class="rk-hero" role="timer">0:00</span></span>
-    <span class="rk-actions"><button class="rk-btn" type="button" id="rest-more">+30 s</button><button class="rk-btn rk-btn--quiet" type="button" id="rest-skip">überspringen</button></span>
-  </div>
-  {% endif %}
-
   {% if let Some(entry) = current %}
+  <div class="wo-block">
+    <div id="next"><p class="rk-kicker">{% if entry.is_done() %}zusatzsatz{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }}{% endif %}</p><p class="rk-hero wo-goal" id="goal" data-timed="{{ entry.plan.is_timed() }}">{{ goal }}</p></div>
+    {% if rest_seconds > 0 %}<div id="rest" inert {% if let Some(rest) = rest %}data-left="{{ rest.seconds_left }}" data-set="{{ rest.set_id }}"{% endif %}><p class="rk-kicker">pause</p><p class="rk-hero" role="timer">0:00</p></div>{% endif %}
+  </div>
+  {% if rest_seconds > 0 %}<p class="rk-actions"><button class="rk-btn" type="button" id="rest-more">+30 s</button><button class="rk-btn" type="button" id="rest-skip">überspringen</button></p>{% endif %}
+
   {% if let Some(notes) = entry.plan.notes %}<p>{{ notes }}</p>{% endif %}
   {% if let Some(next) = next_set %}
-  {% if let Some(last) = next.last_time %}<p class="rk-facts">Letztes Mal {{ last }}</p>{% endif %}
-  <details {% if next.fewer_sets %}open{% endif %}><summary>warum {{ next.suggestion }}</summary><p>{{ next.reason }}</p></details>
+  {% if let Some(last) = next.last_time %}<p class="rk-facts">{{ last }}</p>{% endif %}
   {% endif %}
 
-  <form class="wo-form" id="set-form" hx-post="/live-training/{{ training.id }}/sets" hx-swap="none">
+  <form class="wo-form" id="set-form" novalidate hx-post="/live-training/{{ training.id }}/sets" hx-swap="none">
     <input type="hidden" name="entry_id" value="{{ entry.plan.id }}">
-    <div class="wo-fields">
-      <div class="rk-field">
-        <label class="rk-label" for="weight">gewicht, kg</label>
-        <input class="rk-input" id="weight" name="weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="körper" value="{{ weight_prefill }}">
-      </div>
-      <div class="rk-field">
-        <label class="rk-label" for="reps">{% if entry.plan.is_timed() %}sekunden{% else %}wiederholungen{% endif %}</label>
-        <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps" name="reps" min="1" max="{% if entry.plan.is_timed() %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ reps_prefill }}"><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
-      </div>
-    </div>
-    <p class="rk-actions"><button class="rk-btn rk-btn--primary" data-rk-pending-label="speichert …">{% if entry.is_done() %}zusatzsatz fertig{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }} fertig{% endif %}</button></p>
+    {% let field_id = "now" %}{% let weight_value = weight_prefill.as_str() %}{% let reps_value = reps_prefill %}{% let timed = entry.plan.is_timed() %}
+    {% include "live_training/set_fields.html" %}
+    <p class="rk-actions"><button class="rk-btn rk-btn--primary" id="set-done" data-rk-pending-label="speichert …">{% if entry.is_done() %}zusatzsatz fertig{% else %}satz {{ entry.done + 1 }} von {{ entry.plan.target_sets }} fertig{% endif %}</button></p>
   </form>
   {% else %}
   <p>{{ sets_done }} Sätze in {{ training.duration_display() }}. Für einen Zusatzsatz wähle unten eine Übung.</p>
   <p class="rk-actions"><button class="rk-btn rk-btn--primary" type="button" data-open="sheet-finish">training beenden</button></p>
   {% endif %}
+
+  {# Was kommt und geht, steht unter dem Knopf: sonst rutscht er unter dem Finger weg. #}
+  {% if let Some(record) = personal_record %}
+  <div class="rk-statement" role="status"><p class="rk-kicker"><span class="rk-tag">PR</span> neuer rekord</p><p>{{ record }}</p></div>
+  {% endif %}
+  {% if let Some(hint) = too_heavy_hint %}
+  <p role="status"><span class="rk-tag">zu schwer</span> {{ hint }}</p>
+  {% endif %}
+  {% if let Some(next) = next_set %}
+  {% if let Some(question) = next.question %}<details {% if next.fewer_sets %}open{% endif %}><summary>{{ question }}</summary><p>{{ next.reason }}</p></details>{% endif %}
+  {% endif %}
 </section>
 
-{% if !sets.is_empty() %}
-<section class="rk-sec">
+<section class="rk-sec" id="sets-today" {% if sets.is_empty() %}hidden{% endif %}>
   <h2 class="rk-group">sätze heute</h2>
-  <ol class="rk-rows" id="sets">
+  <ol class="rk-rows" id="sets" reversed>
     {% for set in sets %}
-    <li class="wo-entry" data-remove="/live-training/{{ training.id }}/sets/{{ set.id }}/delete">
+    <li class="wo-entry" id="row-{{ set.id }}" data-remove="/live-training/{{ training.id }}/sets/{{ set.id }}/delete">
       <span><b>{{ set.display() }}</b>{% if let Some(notes) = set.notes %}<span class="rk-facts">{{ notes }}</span>{% endif %}</span>
-      <button class="rk-btn rk-btn--icon rk-btn--quiet" type="button" data-open="set-{{ set.id }}" aria-label="satz {{ loop.index }} ändern"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-edit"/></svg></button>
+      <button class="rk-btn rk-btn--icon rk-btn--quiet" type="button" data-open="set-{{ set.id }}" aria-label="satz {{ sets.len() - loop.index0 }} ändern"><svg class="rk-icon" aria-hidden="true"><use href="#rk-i-edit"/></svg></button>
     </li>
     {% endfor %}
   </ol>
 </section>
-{% endif %}
 
-<section class="rk-sec">
+<section class="rk-sec" data-part="plan">
   <h2 class="rk-group">übungen</h2>
   <ul class="rk-rows wo-links">
     {% for entry in entries %}
     <li><a href="/live-training/{{ training.id }}?uebung={{ entry.plan.id }}" {% if entry.is_current %}aria-current="step"{% endif %}>
       <b>{{ entry.plan.exercise_name }}</b>
-      <span class="rk-tag" {% if entry.is_done() %}data-status="success"{% endif %}>{{ entry.done }} / {{ entry.plan.target_sets }}</span>
+      <span class="rk-tag" {% if entry.is_done() %}data-status="success"{% endif %}>{% if entry.is_done() %}fertig · {% endif %}{{ entry.done }} / {{ entry.plan.target_sets }}</span>
     </a></li>
     {% endfor %}
   </ul>
 </section>
 
-<section class="rk-sec">
+<section class="rk-sec" data-part="more">
   {% if let Some(entry) = current %}
   <details><summary>anleitung</summary>
     <p class="wo-text">{{ entry.plan.exercise_instructions }}</p>
@@ -83,10 +78,11 @@
   {% endif %}
   <p class="rk-actions">
     {% if any_sets && current.is_some() %}<button class="rk-btn" type="button" data-open="sheet-finish">training beenden</button>{% endif %}
-    <button class="rk-btn" type="button" data-status="error" hx-post="/live-training/{{ training.id }}/discard" hx-swap="none" hx-confirm="Training verwerfen?" data-confirm-text="Alle Sätze dieses Trainings werden gelöscht. Das lässt sich nicht zurücknehmen." data-confirm-ok="verwerfen">training verwerfen</button>
+    <button class="rk-btn" type="button" data-status="error" hx-post="/live-training/{{ training.id }}/discard" hx-swap="none" hx-confirm="Training verwerfen?" data-confirm-text="Alle Sätze dieses Trainings werden gelöscht. Das lässt sich nicht zurücknehmen." data-confirm-ok="verwerfen" data-confirm-cancel="weiter trainieren">training verwerfen</button>
   </p>
 </section>
 
+<div data-part="sheets">
 <dialog class="rk-sheet" id="sheet-finish" aria-labelledby="sheet-finish-title">
   <form class="wo-form" hx-post="/live-training/{{ training.id }}/finish" hx-swap="none">
     <h2 class="rk-group" id="sheet-finish-title">Training beenden</h2>
@@ -102,18 +98,10 @@
 
 {% for set in sets %}
 <dialog class="rk-sheet" id="set-{{ set.id }}" aria-labelledby="set-title-{{ set.id }}">
-  <form class="wo-form" hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}" hx-swap="none">
-    <h2 class="rk-group" id="set-title-{{ set.id }}">Satz {{ loop.index }}</h2>
-    <div class="wo-fields">
-      <div class="rk-field">
-        <label class="rk-label" for="weight-{{ set.id }}">gewicht, kg</label>
-        <input class="rk-input" id="weight-{{ set.id }}" name="weight" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="körper" value="{{ set.weight_input() }}">
-      </div>
-      <div class="rk-field">
-        <label class="rk-label" for="reps-{{ set.id }}">{% if set.is_timed() %}sekunden{% else %}wiederholungen{% endif %}</label>
-        <div class="rk-stepper"><button type="button" data-rk-step="-1" aria-label="eins weniger">−</button><input class="rk-input" type="number" id="reps-{{ set.id }}" name="reps" min="1" max="{% if set.is_timed() %}3600{% else %}100{% endif %}" required inputmode="numeric" value="{{ set.reps }}"><button type="button" data-rk-step="1" aria-label="eins mehr">+</button></div>
-      </div>
-    </div>
+  <form class="wo-form" novalidate hx-post="/live-training/{{ training.id }}/sets/{{ set.id }}" hx-swap="none">
+    <h2 class="rk-group" id="set-title-{{ set.id }}">Satz {{ sets.len() - loop.index0 }}</h2>
+    {% let field_id = set.id.as_str() %}{% let weight_value = set.weight_input() %}{% let reps_value = set.reps %}{% let timed = set.is_timed() %}
+    {% include "live_training/set_fields.html" %}
     <div class="rk-field">
       <label class="rk-label" for="notes-{{ set.id }}">notiz <span class="rk-optional">(freiwillig)</span></label>
       <input class="rk-input" id="notes-{{ set.id }}" name="notes" value="{{ set.notes.as_deref().unwrap_or_default() }}">
@@ -126,40 +114,9 @@
   {% include "sheet_close.html" %}
 </dialog>
 {% endfor %}
+</div>
 
 {% if let Some(removed) = removed_set %}<div hidden data-undo="/live-training/{{ training.id }}/sets/restore">{{ removed }} gelöscht</div>{% endif %}
-{% if rest.is_some() %}
-<script type="module">
-  // Die Uhr rechnet aus dem Endzeitpunkt, nicht aus gezählten Takten: so
-  // stimmt sie auch, wenn das Handy zwischendurch gesperrt war.
-  const box = document.getElementById('rest');
-  const face = box.querySelector('[role=timer]');
-  const read = () => { try { return JSON.parse(localStorage.getItem('rest')) || {}; } catch { return {}; } };
-  const save = () => { try { localStorage.setItem('rest', JSON.stringify({ set: box.dataset.set, end })); } catch { /* gilt dann nur für diese Ansicht */ } };
-  const known = read();
-  let end = known.set === box.dataset.set ? known.end : Date.now() + box.dataset.left * 1000;
-  save();
-  let running = end > Date.now();
-  function tick() {
-    const left = Math.ceil((end - Date.now()) / 1000);
-    // Nach Ablauf bleibt der Block stehen, sonst rutscht das Formular unter dem Finger weg.
-    if (left > 0) box.hidden = false;
-    if (left > 0) {
-      const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      // Kein Rekta.roll(): in Safari ändert es die Zeilenhöhe und schiebt jede Sekunde die Seite.
-      if (face.textContent !== text) face.textContent = text;
-    } else if (running) {
-      running = false;
-      face.textContent = '0:00';
-      document.getElementById('rest-label').textContent = 'pause vorbei';
-      if (left > -3) navigator.vibrate?.([200, 100, 200]);
-    }
-  }
-  document.getElementById('rest-more').addEventListener('click', () => { end = Math.max(end, Date.now()) + 30000; running = true; document.getElementById('rest-label').textContent = 'pause'; save(); tick(); });
-  document.getElementById('rest-skip').addEventListener('click', () => { end = 0; running = false; save(); box.hidden = true; });
-  document.addEventListener('visibilitychange', tick);
-  setInterval(tick, 250);
-  tick();
-</script>
-{% endif %}
+</div>
+<script src="/static/js/training.js?v={{ crate::templates::asset_version() }}" defer></script>
 {% endblock %}

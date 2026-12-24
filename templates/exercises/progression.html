@@ -21,9 +21,12 @@
   </div>
   {% for facet in facets %}
   <div role="tabpanel" id="facet-{{ facet.key }}" aria-labelledby="tab-{{ facet.key }}" {% if !loop.first %}hidden{% endif %}>
+    <p class="rk-kicker">{{ facet.title }}</p>
+    <p class="rk-hero">{{ facet.now }}</p>
+    <p>{{ facet.change }}</p>
+    {% if facet.values.len() > 1 %}<div class="wo-chart" data-facet="{{ facet.key }}"></div>{% endif %}
+    <p class="rk-facts"><span class="rk-tag">PR</span> {{ facet.best }}</p>
     <p class="rk-facts">{{ facet.explanation }}</p>
-    <p class="rk-facts"><span class="rk-tag" data-status="success">PR</span> {{ facet.best }}</p>
-    <div class="wo-chart" data-facet="{{ facet.key }}"></div>
   </div>
   {% endfor %}
 </section>
@@ -39,12 +42,12 @@
 
 <script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
 <script type="module">
-  const data = JSON.parse(document.getElementById('chart-data').textContent);
+  const facets = JSON.parse(document.getElementById('chart-data').textContent);
   const draw = (panel) => {
     const el = panel.querySelector('.wo-chart');
-    if (el.classList.contains('rk-chart')) return;
-    const facet = data.facets.find((f) => f.key === el.dataset.facet);
-    Rekta.chart(el, { type: 'bars', labels: data.labels, unit: facet.unit, series: [{ label: facet.title, values: facet.values }] });
+    if (!el || el.classList.contains('rk-chart')) return;
+    const facet = facets.find((f) => f.key === el.dataset.facet);
+    Rekta.chart(el, { type: 'line', labels: facet.labels, unit: facet.unit, series: [{ label: facet.title, values: facet.values }] });
   };
   const open = (tab) => draw(document.getElementById(tab.getAttribute('aria-controls')));
   const pivot = Rekta.pivot(document.getElementById('facets'), {

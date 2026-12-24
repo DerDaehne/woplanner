@@ -197,13 +197,13 @@ pub async fn show_exercise_progression(
 
     let trainings = trainings_by_exercise(&database_pool, &user.id).await?.remove(&exercise.id).unwrap_or_default();
     let timed = exercise.measure == "seconds";
-    let progression = progression(&trainings, timed);
+    let facets = progression(&trainings, timed);
     // "</script>" kann hier nicht vorkommen: nur Zahlen, Daten und eigene Texte.
-    let chart_json = serde_json::to_string(&progression).unwrap_or_default();
+    let chart_json = serde_json::to_string(&facets).unwrap_or_default();
     let template = ExerciseProgressionTemplate {
         video_id: exercise.video_url.as_deref().and_then(youtube_embed_id),
         exercise,
-        facets: progression.facets,
+        facets,
         trainings: trainings
             .into_iter()
             .rev()

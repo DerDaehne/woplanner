@@ -52,18 +52,60 @@ async function openAgain(address) {
   } catch { /* nächster Versuch in fünf Sekunden */ }
 }
 
-// Sätze im Training: wegwischen oder Entf, danach „rückgängig“ auf der neuen Seite.
-const sets = document.getElementById('sets');
-if (sets) Rekta.removable(sets, { onRemove: (item) => { item.hidden = true; htmx.ajax('POST', item.dataset.remove, { source: sets, swap: 'none' }); } });
-const removed = document.querySelector('[data-undo]');
-if (removed) toasts.show(removed.textContent, { windowMs: 8000, undo: () => htmx.ajax('POST', removed.dataset.undo, { swap: 'none' }) });
+// Gewichte steigen in den eigenen Stufen, nicht um eins. Vor Rekta.stepper abgefangen.
+document.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-weights] [data-rk-step]')) e.stopPropagation(); }, true);
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-weights] [data-rk-step]');
+  if (!button) return;
+  e.stopPropagation();
+  const box = button.parentElement, input = box.querySelector('input');
+  const steps = box.dataset.weights.split(' ').map(Number), weight = parseFloat(input.value.replace(',', '.')) || 0;
+  const next = button.dataset.rkStep > 0 ? steps.find((step) => step > weight) ?? weight : steps.findLast((step) => step < weight) ?? 0;
+  input.value = next ? String(next).replace('.', ',') : '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
+
+// Felder mit data-error sagen selbst, was fehlt: der Satz steht darunter, das Feld winkt einmal.
+function complain(input) {
+  const field = input.closest('.rk-field'), { ms, px, value } = Rekta.tokens;
+  let hint = field.querySelector('.rk-hint');
+  if (!hint) {
+    hint = document.createElement('span');
+    hint.className = 'rk-hint';
+    hint.id = input.id + '-hint';
+    hint.setAttribute('role', 'alert');
+    field.append(hint);
+    input.setAttribute('aria-describedby', hint.id);
+  }
+  hint.textContent = input.dataset.error;
+  field.dataset.status = 'error';
+  input.setAttribute('aria-invalid', 'true');
+  const out = ms('--rk-duration-press'), back = ms('--rk-duration-short');
+  if (out) input.animate([{ transform: 'none' }, { transform: `translateX(${px('--rk-nudge-distance')}px)`, offset: out / (out + back), easing: value('--rk-ease-landing') }, { transform: 'none' }], { duration: out + back });
+}
+document.addEventListener('submit', (e) => {
+  const wrong = [...e.target.querySelectorAll('[data-error]')].filter((input) => !input.checkValidity());
+  if (!wrong.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  wrong.forEach(complain);
+  wrong[0].focus();
+}, true);
+document.addEventListener('input', (e) => {
+  if (e.target.getAttribute('aria-invalid') !== 'true' || !e.target.checkValidity()) return;
+  const field = e.target.closest('.rk-field');
+  delete field.dataset.status;
+  field.querySelector('.rk-hint').remove();
+  e.target.removeAttribute('aria-invalid');
+  e.target.removeAttribute('aria-describedby');
+});
 
 // Rückfrage im Stil der App statt window.confirm().
 document.addEventListener('htmx:confirm', (e) => {
   const { question, elt } = e.detail;
   if (!question) return;
   e.preventDefault();
-  Rekta.confirm({ title: question, text: elt.dataset.confirmText || '', ok: elt.dataset.confirmOk || elt.textContent.trim(), cancel: 'abbrechen', safe: 'cancel' })
+  Rekta.confirm({ title: question, text: elt.dataset.confirmText || '', ok: elt.dataset.confirmOk || elt.textContent.trim(), cancel: elt.dataset.confirmCancel || 'abbrechen', safe: 'cancel' })
     .then((yes) => { if (yes) e.detail.issueRequest(true); });
 });
 
@@ -77,7 +119,8 @@ function showError(elt, message) {
     box.className = 'rk-errors';
     box.tabIndex = -1;
     box.setAttribute('role', 'alert');
-    form.prepend(box);
+    // Über den Feldern schöbe es im Training den Knopf unter dem Finger weg.
+    if (form.id === 'set-form') form.append(box); else form.prepend(box);
   }
   const line = document.createElement('p');
   line.textContent = message;
