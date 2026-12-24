@@ -70,5 +70,13 @@
     })();
   </script>
   {% endif %}
+  <script>
+    // Hier und nicht in app.js, sonst stünde die Seite kurz da, bevor sie hereinkommt.
+    (function () {
+      var way = sessionStorage.getItem('way');
+      sessionStorage.removeItem('way');
+      if (way) Rekta.turn.enter(document.querySelector('main.rk-place'), { back: way === 'back' });
+    })();
+  </script>
 </body>
 </html>

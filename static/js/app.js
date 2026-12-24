@@ -5,6 +5,28 @@ const bar = document.getElementById('bar');
 if (bar) Rekta.appbar(bar);
 const toasts = Rekta.toaster(document.getElementById('toasts'));
 
+// Jeder Ort ist eine eigene Seite: sie geht zur Seite weg, die nächste kommt von
+// drüben herein (Ende von base.html). Zurück und Orte weiter links laufen andersherum.
+const place = document.querySelector('main.rk-place');
+let stay = 0;
+document.addEventListener('click', async (e) => {
+  const link = e.target.closest('a[href^="/"]');
+  if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (link.hasAttribute('download') || link.target || link.href === location.href) return;
+  e.preventDefault();
+  const tabs = [...document.querySelectorAll('.rk-ab-places > a')];
+  const here = tabs.findIndex((a) => a.hasAttribute('aria-current')), there = tabs.findIndex((a) => a.pathname === link.pathname);
+  const back = link.matches('.rk-ab-back') || (there >= 0 && there < here);
+  sessionStorage.setItem('way', back ? 'back' : 'on');
+  await Rekta.turn.leave(place, { back, pressed: place.contains(link) ? link : null });
+  location.assign(link.href);
+  // Kommt die nächste Seite nicht, etwa im Funkloch, steht diese wieder da.
+  clearTimeout(stay);
+  stay = setTimeout(() => Rekta.turn.enter(place, { back: !back, arriving: false }), 3000);
+});
+addEventListener('pagehide', () => clearTimeout(stay));
+addEventListener('pageshow', (e) => { if (e.persisted) { Rekta.turn.finish(); place.hidden = false; sessionStorage.removeItem('way'); } });
+
 // Knöpfe mit data-open öffnen ihr Blatt.
 document.addEventListener('click', (e) => {
   const opener = e.target.closest('[data-open]');
