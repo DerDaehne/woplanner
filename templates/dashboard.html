@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Start - WOPlanner{% endblock %}
-{% block place %}<h1 class="rk-place-name">start</h1>{% endblock %}
 {% block content %}
 {% if let Some(training) = active_workout %}
 <section class="rk-sec">
-  <h2 class="rk-kicker">läuft gerade</h2>
-  <p class="rk-hero">{{ active_name }}</p>
+  <p class="rk-kicker">läuft gerade</p>
+  <h1 class="rk-hero">{{ active_name }}</h1>
   <p class="rk-facts">seit {{ training.duration_display() }}</p>
   <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/live-training/{{ training.id }}">training fortsetzen</a></p>
 </section>
 {% else if let Some(next) = next_workout %}
 <section class="rk-sec">
-  <h2 class="rk-kicker">als nächstes</h2>
-  <p class="rk-hero">{{ next.name }}</p>
+  <p class="rk-kicker">als nächstes</p>
+  <h1 class="rk-hero">{{ next.name }}</h1>
   <p class="rk-facts">{{ next.last_display() }}</p>
   <form class="rk-actions" hx-post="/start-training" hx-swap="none">
     <input type="hidden" name="workout_id" value="{{ next.id }}">
@@ -22,7 +21,7 @@
 </section>
 {% else %}
 <section class="rk-sec">
-  <h2 class="rk-title">Hallo {{ user.name }}.</h2>
+  <h1 class="rk-title">Hallo {{ user.name }}.</h1>
   <p>Stell bei einem Plan einen Wochentag oder „im Wechsel“ ein, dann steht hier, was als Nächstes dran ist.</p>
   <p class="rk-actions"><a class="rk-btn rk-btn--primary" href="/workouts">plan wählen</a></p>
 </section>
